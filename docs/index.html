@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Steering Wheel — Play In-Built, Web &amp; Local PC Games</title>
   <meta name="description" content="Real-time webcam Virtual Steering Wheel powered by MediaPipe Hands. Drive the in-built Neon Highway Racer, any Web racing game, or local PC games like Asphalt via the Local Key Bridge — with 720p demo video capture." />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
   <!-- MediaPipe Hands (Browser Client-Side CV — zero backend required) -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
@@ -186,16 +186,28 @@
               </div>
 
               <div class="browse-row">
-                <input id="inp-local-path" type="text" placeholder="e.g. C:\Program Files\...\Asphalt9.exe  or  steam://rungameid/1815780" />
-                <button id="btn-browse-local" class="btn btn-secondary" type="button">Browse Local Game…</button>
+                <input id="inp-local-path" type="text" placeholder="Game .exe path, shell:AppsFolder\AppID (MS Store), or leave blank &amp; click Activate Steering Only" />
+                <button id="btn-browse-local" class="btn btn-secondary" type="button">Browse .exe…</button>
+                <button id="btn-scan-apps" class="btn btn-secondary" type="button" title="Scan installed Microsoft Store &amp; Start Menu apps (e.g. Asphalt 8)">Scan Windows Apps</button>
                 <input id="inp-local-file-fallback" type="file" accept=".exe,.lnk,.bat,.cmd,.url" class="hidden" />
               </div>
 
+              <!-- Installed Windows Store / Start Menu App Picker (populated when clicking Scan Windows Apps) -->
+              <div id="win-apps-picker" class="win-apps-picker hidden">
+                <input id="inp-filter-apps" type="text" placeholder="Type to filter installed apps (e.g. Asphalt 8, Xbox, Forza)..." />
+                <select id="sel-win-apps" size="5"></select>
+              </div>
+
               <div class="preset-chips">
-                <span class="chips-label">Quick PC Presets:</span>
-                <button class="chip-btn local-preset" type="button" data-target="steam://rungameid/1815780" data-name="Asphalt Legends Unite (Steam)" data-keymap="arrows">Asphalt Legends Unite (Steam)</button>
-                <button class="chip-btn local-preset" type="button" data-target="ms-windows-store://pdp/?productid=9NZQCN8BPVC5" data-name="Asphalt 9 / Legends (MS Store)" data-keymap="arrows">Asphalt (MS Store)</button>
+                <span class="chips-label">Quick PC &amp; Store Presets:</span>
+                <button class="chip-btn local-preset" type="button" data-target="ms-windows-store://pdp/?productid=9WZDNCRFJ26J" data-name="Asphalt 8: Airborne (MS Store)" data-keymap="arrows">Asphalt 8 (MS Store)</button>
+                <button class="chip-btn local-preset" type="button" data-target="steam://rungameid/1815780" data-name="Asphalt Legends Unite (Steam)" data-keymap="arrows">Asphalt Legends (Steam)</button>
+                <button class="chip-btn local-preset" type="button" data-target="ms-windows-store://pdp/?productid=9NZQCN8BPVC5" data-name="Asphalt 9 / Legends (MS Store)" data-keymap="arrows">Asphalt 9 (MS Store)</button>
                 <button class="chip-btn local-preset" type="button" data-target="steam://rungameid/2225070" data-name="Trackmania (Steam)" data-keymap="arrows">Trackmania (Steam)</button>
+              </div>
+
+              <div class="bridge-tip">
+                <span>💡 <strong>No URL or .exe needed for Asphalt 8 / MS Store apps!</strong> Simply open Asphalt 8 from your Windows Start Menu, run <code>python app.py</code> locally, and click <strong>Activate Steering Only (Game Already Open)</strong> below — your hands will steer whichever window is focused.</span>
               </div>
 
               <div class="local-actions-row">
@@ -366,6 +378,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

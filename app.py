@@ -367,23 +367,61 @@ def bridge_browse():
         return jsonify({'ok': False, 'error': str(exc)}), 500
 
 
+@app.route('/api/bridge/apps', methods=['GET'])
+def bridge_list_apps():
+    """List installed Windows Start Menu / Microsoft Store apps (e.g. Asphalt 8) via Get-StartApps."""
+    if platform.system() != 'Windows':
+        return jsonify({'ok': False, 'apps': [], 'error': 'Windows app scanning is only available on Windows.'})
+    try:
+        import json as _json
+        cmd = [
+            'powershell', '-NoProfile', '-Command',
+            'Get-StartApps | Sort-Object Name | Select-Object Name, AppID | ConvertTo-Json -Compress'
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return jsonify({'ok': False, 'apps': [], 'error': proc.stderr.strip() or 'Failed to query installed apps.'})
+        raw = _json.loads(proc.stdout)
+        if isinstance(raw, dict):
+            raw = [raw]
+        apps = [
+            {
+                'name': item.get('Name', ''),
+                'appId': item.get('AppID', ''),
+                'target': f"shell:AppsFolder\\{item.get('AppID', '')}",
+            }
+            for item in raw
+            if item.get('Name') and item.get('AppID')
+        ]
+        return jsonify({'ok': True, 'apps': apps})
+    except Exception as exc:
+        return jsonify({'ok': False, 'apps': [], 'error': str(exc)}), 500
+
+
 @app.route('/api/bridge/launch', methods=['POST'])
 def bridge_launch():
-    """Launch a selected local game executable, shortcut, or store protocol URI (e.g. Asphalt / Steam)."""
+    """Launch a selected local game executable, shortcut, Windows Store app (shell:AppsFolder\\...), or store URI."""
     payload = request.get_json(silent=True) or {}
     target = str(payload.get('target', '')).strip()
     if not target:
-        return jsonify({'ok': False, 'error': 'No game path or launch URI provided.'}), 400
+        return jsonify({'ok': False, 'error': 'No game path, Windows App ID, or launch URI provided.'}), 400
 
-    allowed_schemes = ('steam://', 'xbox://', 'ms-windows-store://', 'com.epicgames.launcher://', 'asphalt9://')
-    is_uri = target.lower().startswith(allowed_schemes)
+    allowed_schemes = (
+        'steam://', 'xbox://', 'ms-windows-store://',
+        'com.epicgames.launcher://', 'asphalt9://', 'shell:appsfolder\\',
+    )
+    lower_t = target.lower()
+    is_uri = lower_t.startswith(allowed_schemes)
 
     if not is_uri and not os.path.exists(target):
         return jsonify({'ok': False, 'error': f'File not found: {target}'}), 404
 
     try:
         if platform.system() == 'Windows':
-            os.startfile(target)  # type: ignore[attr-defined]
+            if lower_t.startswith('shell:appsfolder\\'):
+                subprocess.Popen(['explorer.exe', target])
+            else:
+                os.startfile(target)  # type: ignore[attr-defined]
         elif platform.system() == 'Darwin':
             subprocess.Popen(['open', target])
         else:

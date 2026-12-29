@@ -537,6 +537,32 @@ body {
   color: #fbbf24;
 }
 
+.win-apps-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.win-apps-picker input,
+.win-apps-picker select {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: #020617;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-family: var(--mono);
+}
+
+.win-apps-picker select option {
+  padding: 4px 6px;
+}
+
 .local-grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

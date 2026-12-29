@@ -79,6 +79,10 @@
   const inpLocalPath = document.getElementById('inp-local-path');
   const inpLocalFileFallback = document.getElementById('inp-local-file-fallback');
   const btnBrowseLocal = document.getElementById('btn-browse-local');
+  const btnScanApps = document.getElementById('btn-scan-apps');
+  const winAppsPicker = document.getElementById('win-apps-picker');
+  const inpFilterApps = document.getElementById('inp-filter-apps');
+  const selWinApps = document.getElementById('sel-win-apps');
   const btnLaunchLocal = document.getElementById('btn-launch-local');
   const btnEnableBridgeOnly = document.getElementById('btn-enable-bridge-only');
   const localStatusMsg = document.getElementById('local-status-msg');
@@ -303,6 +307,59 @@
     }
     // Browser fallback file chooser (selects filename when running purely from GitHub Pages)
     inpLocalFileFallback.click();
+  });
+
+  let cachedWinApps = [];
+
+  function renderWinAppsList(filterText = '') {
+    const q = filterText.trim().toLowerCase();
+    const filtered = q
+      ? cachedWinApps.filter((a) => a.name.toLowerCase().includes(q) || a.appId.toLowerCase().includes(q))
+      : cachedWinApps;
+    selWinApps.innerHTML = '';
+    for (const app of filtered) {
+      const opt = document.createElement('option');
+      opt.value = app.target;
+      opt.textContent = `${app.name}  —  ${app.appId}`;
+      selWinApps.appendChild(opt);
+    }
+    if (filtered.length === 0) {
+      const opt = document.createElement('option');
+      opt.disabled = true;
+      opt.textContent = 'No matching apps found — open Asphalt 8 manually & click "Activate Steering Only"';
+      selWinApps.appendChild(opt);
+    }
+  }
+
+  btnScanApps.addEventListener('click', async () => {
+    await checkBridgeStatus();
+    if (!bridgeState.online) {
+      setLocalStatus('Start "python app.py" locally to scan installed Microsoft Store / Windows apps (or just open Asphalt 8 and run python steering_wheel.py).', true);
+      return;
+    }
+    try {
+      setLocalStatus('Scanning installed Windows Store & Start Menu apps…');
+      const res = await fetch(`${bridgeState.baseUrl}/api/bridge/apps`);
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.apps)) {
+        cachedWinApps = data.apps;
+        winAppsPicker.classList.remove('hidden');
+        renderWinAppsList(inpFilterApps.value);
+        setLocalStatus(`Found ${cachedWinApps.length} installed Windows apps! Filter for "Asphalt 8" and click an app to select it.`);
+      } else {
+        setLocalStatus(data.error || 'Could not scan Windows apps.', true);
+      }
+    } catch (err) {
+      setLocalStatus('Failed to scan Windows apps: ' + err.message, true);
+    }
+  });
+
+  inpFilterApps.addEventListener('input', () => renderWinAppsList(inpFilterApps.value));
+  selWinApps.addEventListener('change', () => {
+    if (!selWinApps.value) return;
+    inpLocalPath.value = selWinApps.value;
+    const label = selWinApps.options[selWinApps.selectedIndex].textContent.split('  —  ')[0];
+    setLocalStatus(`Selected Windows App: ${label} — click "Launch Game & Activate Steering"!`);
   });
 
   inpLocalFileFallback.addEventListener('change', () => {
