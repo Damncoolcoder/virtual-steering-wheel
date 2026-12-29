@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Virtual Steering Wheel — MediaPipe Hands Arcade &amp; Video Capture</title>
-  <meta name="description" content="Real-time webcam Virtual Steering Wheel powered by MediaPipe Hands. Steer with two hands, accelerate with fists, brake with open palms, play the built-in arcade highway racer, and record demo videos directly in your browser." />
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <title>Virtual Steering Wheel — Play In-Built, Web &amp; Local PC Games</title>
+  <meta name="description" content="Real-time webcam Virtual Steering Wheel powered by MediaPipe Hands. Drive the in-built Neon Highway Racer, any Web racing game, or local PC games like Asphalt via the Local Key Bridge — with 720p demo video capture." />
+  <link rel="stylesheet" href="styles.css?v=3" />
   <!-- MediaPipe Hands (Browser Client-Side CV — zero backend required) -->
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
@@ -26,7 +26,7 @@
         </div>
         <div>
           <h1>Virtual Steering Wheel</h1>
-          <p class="subtitle">MediaPipe Hands · Real-Time Browser CV · Demo Video Capture</p>
+          <p class="subtitle">MediaPipe Hands · Play In-Built, Web &amp; Local PC Games (Asphalt, Trackmania, Browser Racers)</p>
         </div>
       </div>
 
@@ -42,9 +42,7 @@
           <span id="rec-timer" class="rec-timer hidden">00:00</span>
         </button>
 
-        <button id="btn-reset-game" class="btn btn-ghost" type="button" title="Restart arcade race [Shortcut: Space]">
-          Restart Race
-        </button>
+        <a class="btn btn-ghost" href="demo.html">Watch Demo</a>
 
         <a class="btn btn-ghost" href="https://github.com/Damncoolcoder/virtual-steering-wheel" target="_blank" rel="noopener noreferrer">
           GitHub ↗
@@ -54,53 +52,195 @@
 
     <!-- Main Workspace -->
     <main class="workspace">
-      <!-- Left: Live Arcade Highway Racer Canvas -->
+      <!-- Left: 3-Mode Game Stage -->
       <section class="stage-card">
-        <div class="stage-header">
-          <div class="stage-title">
-            <span class="badge-live" id="mode-badge">KEYBOARD READY</span>
-            <span>Neon Highway Racer</span>
+        <!-- Mode Switcher Bar -->
+        <div class="mode-bar">
+          <div class="mode-tabs" role="tablist" aria-label="Game Source Mode">
+            <button id="tab-inbuilt" class="mode-tab active" type="button" role="tab" aria-selected="true" data-mode="inbuilt">
+              🏁 In-Built Game
+            </button>
+            <button id="tab-web" class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="web">
+              🌐 Web Game
+            </button>
+            <button id="tab-local" class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="local">
+              💻 Local PC Game
+            </button>
           </div>
-          <div class="stage-stats">
-            <span>SPEED <strong id="hud-speed">0</strong> km/h</span>
-            <span>SCORE <strong id="hud-score">0</strong></span>
-            <span>BEST <strong id="hud-best">0</strong></span>
+
+          <div class="stage-meta-right">
+            <span class="badge-live" id="mode-badge">KEYBOARD READY</span>
+            <span class="bridge-pill offline" id="bridge-status-pill" title="Run python app.py locally to send OS arrow/WASD keys to Asphalt or any browser tab">
+              <span class="b-dot"></span>
+              <span id="bridge-status-text">PC Key Bridge: Off</span>
+            </span>
           </div>
         </div>
 
-        <div class="canvas-wrap">
-          <canvas id="game-canvas" width="900" height="560"></canvas>
-
-          <!-- Crash / Start Overlay -->
-          <div id="game-overlay" class="game-overlay">
-            <div class="overlay-card">
-              <p class="eyebrow">REAL-TIME HAND STEERING</p>
-              <h2 id="overlay-title">Grip the Air &amp; Drive</h2>
-              <p id="overlay-desc">
-                Click <strong>Start Webcam</strong> and hold both hands up like a steering wheel,
-                or drive immediately with <strong>Arrow Keys / WASD</strong>.
-              </p>
-              <div class="gesture-pills">
-                <span>👊 Both Fists = Accelerate</span>
-                <span>🖐️ Both Open = Brake</span>
-                <span>🔄 Tilt Hands = Steer</span>
-              </div>
-              <div class="overlay-buttons">
-                <button id="overlay-start-cam" class="btn btn-primary" type="button">Start Webcam &amp; Race</button>
-                <button id="overlay-play-keys" class="btn btn-secondary" type="button">Drive with Keyboard</button>
-              </div>
+        <!-- ==================== MODE 1: IN-BUILT APP GAME ==================== -->
+        <div id="pane-inbuilt" class="mode-pane">
+          <div class="stage-subbar">
+            <span>Neon Highway Racer (Built-In)</span>
+            <div class="stage-stats">
+              <span>SPEED <strong id="hud-speed">0</strong> km/h</span>
+              <span>SCORE <strong id="hud-score">0</strong></span>
+              <span>BEST <strong id="hud-best">0</strong></span>
+              <button id="btn-reset-game" class="btn-mini" type="button" title="Restart arcade race [Space]">Restart</button>
             </div>
           </div>
 
-          <!-- Recording Indicator Pill on Stage -->
-          <div id="stage-rec-pill" class="stage-rec-pill hidden">
-            <span class="rec-pulse"></span>
-            <span>REC <span id="stage-rec-time">00:00</span></span>
+          <div class="canvas-wrap">
+            <canvas id="game-canvas" width="900" height="560"></canvas>
+
+            <!-- Start / Crash Overlay -->
+            <div id="game-overlay" class="game-overlay">
+              <div class="overlay-card">
+                <p class="eyebrow">REAL-TIME HAND STEERING</p>
+                <h2 id="overlay-title">Grip the Air &amp; Drive</h2>
+                <p id="overlay-desc">
+                  Click <strong>Start Webcam</strong> and hold both hands up like a steering wheel,
+                  drive with <strong>Arrow Keys / WASD</strong>, or switch tabs above to play any <strong>Web Game</strong> or <strong>Local PC Game</strong> (like Asphalt).
+                </p>
+                <div class="gesture-pills">
+                  <span>👊 Both Fists = Accelerate</span>
+                  <span>🖐️ Both Open = Brake</span>
+                  <span>🔄 Tilt Hands = Steer</span>
+                </div>
+                <div class="overlay-buttons">
+                  <button id="overlay-start-cam" class="btn btn-primary" type="button">Start Webcam &amp; Race</button>
+                  <button id="overlay-play-keys" class="btn btn-secondary" type="button">Drive with Keyboard</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Recording Indicator Pill -->
+            <div id="stage-rec-pill" class="stage-rec-pill hidden">
+              <span class="rec-pulse"></span>
+              <span>REC <span id="stage-rec-time">00:00</span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== MODE 2: WEB GAME ==================== -->
+        <div id="pane-web" class="mode-pane hidden">
+          <div class="web-controls">
+            <div class="url-row">
+              <input id="inp-web-url" type="url" value="https://slowroads.io/" placeholder="Paste any browser racing game URL (e.g. https://slowroads.io/)" />
+              <button id="btn-load-web" class="btn btn-primary" type="button">Load in Frame</button>
+              <button id="btn-popout-web" class="btn btn-secondary" type="button" title="Open in new tab (best for games that block iframes)">Open New Tab ↗</button>
+            </div>
+
+            <div class="preset-chips">
+              <span class="chips-label">Quick Web Games:</span>
+              <button class="chip-btn" type="button" data-url="https://slowroads.io/" data-keymap="wasd">Slow Roads (WASD)</button>
+              <button class="chip-btn" type="button" data-url="https://hexgl.bkcore.com/play/" data-keymap="arrows">HexGL 3D Racer</button>
+              <button class="chip-btn" type="button" data-url="https://www.friv.com/z/games/carsimulatorarena/game.html" data-keymap="arrows">Car Simulator Arena</button>
+              <button class="chip-btn" type="button" data-url="https://poki.com/en/racing" data-keymap="arrows">Poki Racing ↗</button>
+              <button class="chip-btn" type="button" data-url="https://www.crazygames.com/t/car" data-keymap="wasd">CrazyGames Cars ↗</button>
+            </div>
+
+            <div class="bridge-tip">
+              <span>💡 To steer external web games with your hands, keep <strong>OS Key Bridge</strong> ON (run <code>python app.py</code> locally) and click once inside the game window so it receives real keyboard input.</span>
+            </div>
+          </div>
+
+          <div class="web-frame-wrap">
+            <iframe
+              id="web-game-iframe"
+              src="about:blank"
+              title="Embedded Web Racing Game"
+              sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-pointer-lock allow-presentation"
+              allow="gamepad; fullscreen; autoplay"
+            ></iframe>
+            <div id="web-empty-state" class="web-empty-state">
+              <h3>Play Any Browser Racing Game</h3>
+              <p>Pick a preset above (like <strong>Slow Roads</strong> or <strong>HexGL</strong>) or paste any web game URL.</p>
+              <p class="small-muted">Some portals (Poki, CrazyGames) block embedded iframes — click <strong>Open New Tab ↗</strong> and let the Local Key Bridge steer it live.</p>
+              <div class="overlay-buttons">
+                <button id="btn-quick-slowroads" class="btn btn-primary" type="button">Load Slow Roads Now</button>
+                <button id="btn-quick-hexgl" class="btn btn-secondary" type="button">Load HexGL Now</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== MODE 3: LOCAL PC GAME ==================== -->
+        <div id="pane-local" class="mode-pane hidden">
+          <div class="local-panel-scroll">
+            <div class="local-hero">
+              <div>
+                <p class="eyebrow">PLAY ANY INSTALLED PC GAME</p>
+                <h2>Steer Asphalt, Trackmania, Forza, NFS &amp; More</h2>
+                <p class="local-sub">
+                  Browse for any local game executable (<code>.exe</code> / <code>.lnk</code>) or pick a preset below.
+                  When the <strong>Local PC Key Bridge</strong> (<code>python app.py</code>) is running, your webcam hand steering sends real OS <strong>Arrow Keys</strong> or <strong>WASD</strong> straight into your active game window.
+                </p>
+              </div>
+            </div>
+
+            <!-- Browse Local Game Card -->
+            <div class="local-card">
+              <div class="local-card-head">
+                <h3>1. Browse &amp; Select Local Game</h3>
+                <span id="local-bridge-badge" class="mono-pill">Waiting for Local Bridge</span>
+              </div>
+
+              <div class="browse-row">
+                <input id="inp-local-path" type="text" placeholder="e.g. C:\Program Files\...\Asphalt9.exe  or  steam://rungameid/1815780" />
+                <button id="btn-browse-local" class="btn btn-secondary" type="button">Browse Local Game…</button>
+                <input id="inp-local-file-fallback" type="file" accept=".exe,.lnk,.bat,.cmd,.url" class="hidden" />
+              </div>
+
+              <div class="preset-chips">
+                <span class="chips-label">Quick PC Presets:</span>
+                <button class="chip-btn local-preset" type="button" data-target="steam://rungameid/1815780" data-name="Asphalt Legends Unite (Steam)" data-keymap="arrows">Asphalt Legends Unite (Steam)</button>
+                <button class="chip-btn local-preset" type="button" data-target="ms-windows-store://pdp/?productid=9NZQCN8BPVC5" data-name="Asphalt 9 / Legends (MS Store)" data-keymap="arrows">Asphalt (MS Store)</button>
+                <button class="chip-btn local-preset" type="button" data-target="steam://rungameid/2225070" data-name="Trackmania (Steam)" data-keymap="arrows">Trackmania (Steam)</button>
+              </div>
+
+              <div class="local-actions-row">
+                <button id="btn-launch-local" class="btn btn-primary" type="button">🚀 Launch Game &amp; Activate Steering</button>
+                <button id="btn-enable-bridge-only" class="btn btn-secondary" type="button">Activate Steering Only (Game Already Open)</button>
+              </div>
+              <p id="local-status-msg" class="local-status-msg"></p>
+            </div>
+
+            <!-- Key Mapping & Local Bridge Setup Card -->
+            <div class="local-grid-2">
+              <div class="local-card">
+                <div class="local-card-head">
+                  <h3>2. Game Key Mapping</h3>
+                  <span class="mono-pill" id="active-keymap-pill">ARROWS</span>
+                </div>
+                <p class="small-muted">Match the keyboard controls used by your game (Asphalt uses Arrow Keys or A/D + Space/S).</p>
+                <div class="keymap-toggle">
+                  <button id="btn-map-arrows" class="btn btn-primary keymap-btn active" type="button" data-keymap="arrows">↑ ↓ ← → Arrow Keys</button>
+                  <button id="btn-map-wasd" class="btn btn-secondary keymap-btn" type="button" data-keymap="wasd">W A S D Keys</button>
+                </div>
+                <label class="checkbox-label bridge-switch">
+                  <input id="chk-bridge-send" type="checkbox" />
+                  <span><strong>Stream Steering to OS Keyboard</strong> (sends live keys to focused PC/Web game)</span>
+                </label>
+              </div>
+
+              <div class="local-card">
+                <div class="local-card-head">
+                  <h3>3. Start Local Key Bridge (1 Command)</h3>
+                  <span class="mono-pill">LOCAL PC</span>
+                </div>
+                <p class="small-muted">Browsers block websites from controlling your Windows keyboard directly. Run <code>app.py</code> locally to unlock Asphalt &amp; any PC/Web game:</p>
+                <div class="cmd-box">
+                  <code id="bridge-cmd-text">python app.py</code>
+                  <button id="btn-copy-cmd" class="btn-mini" type="button">Copy</button>
+                </div>
+                <p class="small-muted">Or run <code>python steering_wheel.py</code> for the standalone OpenCV window (zero browser needed, press <code>R</code> to record MP4).</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- Right: Webcam Feed + Telemetry + Controls -->
+      <!-- Right: Webcam Feed + Virtual Steering Wheel Telemetry + Controls -->
       <aside class="sidebar">
         <!-- Webcam + MediaPipe Overlay -->
         <section class="panel webcam-panel">
@@ -127,7 +267,7 @@
         <!-- Virtual Wheel + Telemetry -->
         <section class="panel telemetry-panel">
           <div class="panel-head">
-            <span>Steering Telemetry</span>
+            <span>Virtual Steering Wheel</span>
             <span id="dir-badge" class="dir-badge straight">STRAIGHT</span>
           </div>
 
@@ -140,7 +280,6 @@
                 <line x1="105" y1="54" x2="72" y2="58" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" />
                 <line x1="60" y1="72" x2="60" y2="106" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" />
                 <circle cx="60" cy="60" r="13" fill="#0f172a" stroke="#ffb020" stroke-width="3" />
-                <!-- Top marker -->
                 <rect x="57" y="9" width="6" height="10" rx="2" fill="#ffb020" />
               </svg>
             </div>
@@ -199,7 +338,7 @@
           </div>
 
           <div class="shortcuts-note">
-            <strong>Shortcuts:</strong> <code>R</code> Record Demo Video · <code>Space</code> Restart · <code>↑↓←→</code> Keyboard Fallback
+            <strong>Shortcuts:</strong> <code>R</code> Record Demo Video · <code>Space</code> Restart · <code>↑↓←→</code> Keyboard
           </div>
         </section>
       </aside>
@@ -216,7 +355,7 @@
         <h3 id="modal-title">Demo Video Captured</h3>
         <button id="modal-close" class="btn-icon" type="button" aria-label="Close">✕</button>
       </div>
-      <p class="modal-sub">Your composite recording (Webcam + Hand Landmarks + Steering HUD + Arcade Racer) is ready.</p>
+      <p class="modal-sub">Your composite recording (Webcam + Hand Landmarks + Steering HUD + Gameplay) is ready.</p>
       <video id="recorded-preview" controls playsinline></video>
       <div class="modal-actions">
         <a id="btn-download-video" class="btn btn-primary" download="virtual-steering-wheel-demo.webm">
@@ -227,6 +366,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

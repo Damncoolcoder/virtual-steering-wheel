@@ -60,6 +60,37 @@
   const btnDownloadVideo = document.getElementById('btn-download-video');
   const btnRerecord = document.getElementById('btn-rerecord');
 
+  // 3-Mode Switcher & Web / Local Game Controls
+  const modeTabs = document.querySelectorAll('.mode-tab');
+  const panes = {
+    inbuilt: document.getElementById('pane-inbuilt'),
+    web: document.getElementById('pane-web'),
+    local: document.getElementById('pane-local'),
+  };
+
+  const inpWebUrl = document.getElementById('inp-web-url');
+  const btnLoadWeb = document.getElementById('btn-load-web');
+  const btnPopoutWeb = document.getElementById('btn-popout-web');
+  const webIframe = document.getElementById('web-game-iframe');
+  const webEmptyState = document.getElementById('web-empty-state');
+  const btnQuickSlowroads = document.getElementById('btn-quick-slowroads');
+  const btnQuickHexgl = document.getElementById('btn-quick-hexgl');
+
+  const inpLocalPath = document.getElementById('inp-local-path');
+  const inpLocalFileFallback = document.getElementById('inp-local-file-fallback');
+  const btnBrowseLocal = document.getElementById('btn-browse-local');
+  const btnLaunchLocal = document.getElementById('btn-launch-local');
+  const btnEnableBridgeOnly = document.getElementById('btn-enable-bridge-only');
+  const localStatusMsg = document.getElementById('local-status-msg');
+  const localBridgeBadge = document.getElementById('local-bridge-badge');
+  const bridgeStatusPill = document.getElementById('bridge-status-pill');
+  const bridgeStatusText = document.getElementById('bridge-status-text');
+  const chkBridgeSend = document.getElementById('chk-bridge-send');
+  const activeKeymapPill = document.getElementById('active-keymap-pill');
+  const keymapButtons = document.querySelectorAll('.keymap-btn');
+  const btnCopyCmd = document.getElementById('btn-copy-cmd');
+  const bridgeCmdText = document.getElementById('bridge-cmd-text');
+
   // ==================== CONFIG & SHARED STATE ====================
   const config = {
     deadZoneDeg: 12,
@@ -68,6 +99,20 @@
     mirror: true,
     openFingerThresh: 3,
     graceFrames: 8,
+  };
+
+  let activeMode = 'inbuilt'; // 'inbuilt' | 'web' | 'local'
+
+  const bridgeState = {
+    baseUrl:
+      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+        ? ''
+        : 'http://127.0.0.1:5000',
+    online: false,
+    sendEnabled: false,
+    keymap: 'arrows', // 'arrows' | 'wasd'
+    lastSentAt: 0,
+    lastSig: '',
   };
 
   const steerState = {
@@ -79,10 +124,267 @@
     leftOpen: false,
     rightOpen: false,
     fps: 0,
-    source: 'KEYBOARD', // 'WEBCAM' | 'KEYBOARD'
+    source: 'KEYBOARD',
   };
 
   const keys = { left: false, right: false, up: false, down: false };
+
+  // ==================== 3-MODE SWITCHER ====================
+  function setActiveMode(mode) {
+    activeMode = mode;
+    modeTabs.forEach((btn) => {
+      const isMatch = btn.dataset.mode === mode;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    });
+    Object.keys(panes).forEach((k) => {
+      panes[k].classList.toggle('hidden', k !== mode);
+    });
+    if (mode !== 'inbuilt') {
+      checkBridgeStatus();
+    }
+  }
+
+  modeTabs.forEach((btn) => {
+    btn.addEventListener('click', () => setActiveMode(btn.dataset.mode));
+  });
+
+  // ==================== WEB GAME MODE ====================
+  function loadWebGame(url, preferredKeymap) {
+    const cleanUrl = (url || '').trim();
+    if (!cleanUrl) return;
+    const normalized = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `https://${cleanUrl}`;
+    inpWebUrl.value = normalized;
+    if (preferredKeymap) setKeymap(preferredKeymap);
+    webEmptyState.classList.add('hidden');
+    webIframe.src = normalized;
+  }
+
+  btnLoadWeb.addEventListener('click', () => loadWebGame(inpWebUrl.value));
+  btnPopoutWeb.addEventListener('click', () => {
+    const cleanUrl = (inpWebUrl.value || 'https://slowroads.io/').trim();
+    const normalized = /^https?:\/\//i.test(cleanUrl) ? cleanUrl : `https://${cleanUrl}`;
+    window.open(normalized, '_blank', 'noopener,noreferrer');
+  });
+
+  btnQuickSlowroads.addEventListener('click', () => loadWebGame('https://slowroads.io/', 'wasd'));
+  btnQuickHexgl.addEventListener('click', () => loadWebGame('https://hexgl.bkcore.com/play/', 'arrows'));
+
+  document.querySelectorAll('#pane-web .chip-btn').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const url = chip.dataset.url;
+      const km = chip.dataset.keymap;
+      if (km) setKeymap(km);
+      inpWebUrl.value = url;
+      if (chip.textContent.includes('↗')) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } else {
+        loadWebGame(url, km);
+      }
+    });
+  });
+
+  // ==================== LOCAL PC GAME & OS KEY BRIDGE ====================
+  function setKeymap(km) {
+    bridgeState.keymap = km === 'wasd' ? 'wasd' : 'arrows';
+    activeKeymapPill.textContent = bridgeState.keymap.toUpperCase();
+    keymapButtons.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.keymap === bridgeState.keymap);
+    });
+  }
+
+  keymapButtons.forEach((btn) => {
+    btn.addEventListener('click', () => setKeymap(btn.dataset.keymap));
+  });
+
+  function setLocalStatus(msg, isWarn = false) {
+    localStatusMsg.textContent = msg;
+    localStatusMsg.classList.toggle('warn', isWarn);
+  }
+
+  function updateBridgeBadges() {
+    if (bridgeState.online) {
+      bridgeStatusPill.classList.remove('offline');
+      bridgeStatusPill.classList.add('online');
+      bridgeStatusText.textContent = bridgeState.sendEnabled
+        ? `PC Key Bridge: SENDING (${bridgeState.keymap.toUpperCase()})`
+        : 'PC Key Bridge: Ready';
+      localBridgeBadge.textContent = 'Bridge Connected ✓';
+    } else {
+      bridgeStatusPill.classList.remove('online');
+      bridgeStatusPill.classList.add('offline');
+      bridgeStatusText.textContent = 'PC Key Bridge: Off';
+      localBridgeBadge.textContent = 'Run python app.py locally';
+    }
+  }
+
+  async function checkBridgeStatus() {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 1400);
+      const res = await fetch(`${bridgeState.baseUrl}/api/bridge/status`, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        bridgeState.online = Boolean(data.online);
+      } else {
+        bridgeState.online = false;
+      }
+    } catch (_) {
+      bridgeState.online = false;
+    }
+    updateBridgeBadges();
+  }
+
+  function syncBridgeOutput(force = false) {
+    if (!bridgeState.online || !bridgeState.sendEnabled) return;
+    // Only forward webcam hand gestures to OS keys so keyboard typing never echoes back into itself
+    const dir = cameraActive && steerState.bothHands ? steerState.direction : 'STRAIGHT';
+    const thr = cameraActive && steerState.bothHands ? steerState.throttle : 'NEUTRAL';
+    const sig = `${dir}|${thr}|${bridgeState.keymap}`;
+    const now = performance.now();
+    if (!force && sig === bridgeState.lastSig && now - bridgeState.lastSentAt < 450) return;
+
+    bridgeState.lastSig = sig;
+    bridgeState.lastSentAt = now;
+
+    fetch(`${bridgeState.baseUrl}/api/bridge/control`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        direction: dir,
+        throttle: thr,
+        keymap: bridgeState.keymap,
+        enabled: true,
+      }),
+    }).catch(() => {
+      bridgeState.online = false;
+      updateBridgeBadges();
+    });
+  }
+
+  function releaseBridgeKeys() {
+    if (!bridgeState.online) return;
+    fetch(`${bridgeState.baseUrl}/api/bridge/release`, { method: 'POST' }).catch(() => {});
+  }
+
+  chkBridgeSend.addEventListener('change', () => {
+    bridgeState.sendEnabled = chkBridgeSend.checked;
+    if (!bridgeState.sendEnabled) {
+      releaseBridgeKeys();
+    } else if (!bridgeState.online) {
+      setLocalStatus('Local Key Bridge is offline — start "python app.py" on your PC so steering controls Asphalt / PC games.', true);
+    } else {
+      setLocalStatus('OS Keyboard streaming ACTIVE! Focus your game window and show both hands.', false);
+      if (!cameraActive) startCamera();
+    }
+    updateBridgeBadges();
+  });
+
+  btnBrowseLocal.addEventListener('click', async () => {
+    await checkBridgeStatus();
+    if (bridgeState.online) {
+      try {
+        setLocalStatus('Opening Windows file picker…');
+        const res = await fetch(`${bridgeState.baseUrl}/api/bridge/browse`, { method: 'POST' });
+        const data = await res.json();
+        if (data.ok && data.path) {
+          inpLocalPath.value = data.path;
+          setLocalStatus(`Selected: ${data.name} — click "Launch Game & Activate Steering" to play!`);
+        } else if (data.cancelled) {
+          setLocalStatus('File selection cancelled.', true);
+        } else {
+          setLocalStatus(data.error || 'Could not open native picker.', true);
+        }
+        return;
+      } catch (err) {
+        console.warn('Native browse failed, using browser file picker fallback:', err);
+      }
+    }
+    // Browser fallback file chooser (selects filename when running purely from GitHub Pages)
+    inpLocalFileFallback.click();
+  });
+
+  inpLocalFileFallback.addEventListener('change', () => {
+    const file = inpLocalFileFallback.files && inpLocalFileFallback.files[0];
+    if (!file) return;
+    inpLocalPath.value = file.name;
+    setLocalStatus(
+      `Picked "${file.name}". For security, browsers hide full file paths — run "python app.py" locally to browse full paths and launch ${file.name} directly.`,
+      true
+    );
+  });
+
+  document.querySelectorAll('.local-preset').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      inpLocalPath.value = chip.dataset.target;
+      if (chip.dataset.keymap) setKeymap(chip.dataset.keymap);
+      setLocalStatus(`Preset selected: ${chip.dataset.name} (${bridgeState.keymap.toUpperCase()})`);
+    });
+  });
+
+  btnLaunchLocal.addEventListener('click', async () => {
+    const target = inpLocalPath.value.trim();
+    if (!target) {
+      setLocalStatus('Please browse for a local game (.exe / .lnk) or choose a preset like Asphalt first.', true);
+      return;
+    }
+    await checkBridgeStatus();
+    if (!bridgeState.online) {
+      if (/^(steam|ms-windows-store|xbox|asphalt9):\/\//i.test(target)) {
+        window.location.href = target;
+        setLocalStatus('Triggered game store URI! Start "python app.py" locally so hand steering sends OS keys to the game.', true);
+      } else {
+        setLocalStatus('Cannot launch local .exe from GitHub Pages directly — run "python app.py" locally, open http://localhost:5000, and click Launch.', true);
+      }
+      return;
+    }
+
+    try {
+      const res = await fetch(`${bridgeState.baseUrl}/api/bridge/launch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        chkBridgeSend.checked = true;
+        bridgeState.sendEnabled = true;
+        updateBridgeBadges();
+        if (!cameraActive) startCamera();
+        setLocalStatus(`Launched ${target}! Steering bridge is ACTIVE (${bridgeState.keymap.toUpperCase()}).`);
+      } else {
+        setLocalStatus(data.error || 'Failed to launch target.', true);
+      }
+    } catch (err) {
+      setLocalStatus('Error contacting Local Key Bridge: ' + err.message, true);
+    }
+  });
+
+  btnEnableBridgeOnly.addEventListener('click', async () => {
+    await checkBridgeStatus();
+    chkBridgeSend.checked = true;
+    bridgeState.sendEnabled = true;
+    updateBridgeBadges();
+    if (!cameraActive) startCamera();
+    if (bridgeState.online) {
+      setLocalStatus(`Steering Bridge ACTIVE (${bridgeState.keymap.toUpperCase()})! Switch to Asphalt or any game window and steer with both hands.`);
+    } else {
+      setLocalStatus('Start "python app.py" on your PC (or run "python steering_wheel.py") so gestures press real Windows keys.', true);
+    }
+  });
+
+  btnCopyCmd.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(bridgeCmdText.textContent.trim());
+      btnCopyCmd.textContent = 'Copied!';
+      setTimeout(() => (btnCopyCmd.textContent = 'Copy'), 1500);
+    } catch (_) {}
+  });
+
+  window.addEventListener('beforeunload', releaseBridgeKeys);
+  checkBridgeStatus();
+  setInterval(checkBridgeStatus, 4500);
 
   // ==================== WEBCAM & MEDIAPIPE HANDS ====================
   let cameraActive = false;
@@ -146,14 +448,12 @@
 
     for (let i = 0; i < lms.length; i++) {
       const lm = lms[i];
-      // Transform normalized coords to display coords (accounting for mirror)
       const dispLm = lm.map((p) => ({
         x: config.mirror ? 1 - p.x : p.x,
         y: p.y,
         z: p.z,
       }));
 
-      // Draw skeleton connectors & landmarks
       if (typeof drawConnectors !== 'undefined' && typeof HAND_CONNECTIONS !== 'undefined') {
         drawConnectors(wCtx, dispLm, HAND_CONNECTIONS, {
           color: 'rgba(148, 163, 184, 0.65)',
@@ -178,7 +478,6 @@
     }
 
     if (detected.length >= 2) {
-      // Sort by screen X so left-hand on screen is always index 0 and right-hand is index 1
       detected.sort((a, b) => a.wxNorm - b.wxNorm);
       const leftH = detected[0];
       const rightH = detected[1];
@@ -189,7 +488,6 @@
       steerState.rightOpen = rightH.open;
       steerState.source = 'WEBCAM';
 
-      // Draw steering axis between both wrists
       wCtx.save();
       wCtx.strokeStyle = 'rgba(0, 180, 255, 0.35)';
       wCtx.lineWidth = 10;
@@ -206,7 +504,6 @@
       wCtx.lineTo(rightH.wxPx, rightH.wyPx);
       wCtx.stroke();
 
-      // Wrist markers
       drawCircle(wCtx, leftH.wxPx, leftH.wyPx, 9, '#fb923c', '#fff');
       drawCircle(wCtx, rightH.wxPx, rightH.wyPx, 9, '#34d399', '#fff');
       const mx = (leftH.wxPx + rightH.wxPx) / 2;
@@ -253,7 +550,8 @@
       }
     }
 
-    // Mini HUD stamp inside webcam canvas
+    syncBridgeOutput();
+
     wCtx.save();
     wCtx.fillStyle = 'rgba(2, 6, 23, 0.72)';
     wCtx.fillRect(0, h - 30, w, 30);
@@ -317,7 +615,7 @@
       modeBadge.textContent = 'WEBCAM CV ACTIVE';
       modeBadge.classList.add('webcam');
 
-      if (!game.running) startGame();
+      if (activeMode === 'inbuilt' && !game.running) startGame();
       requestAnimationFrame(pumpCameraFrames);
     } catch (err) {
       console.error(err);
@@ -325,13 +623,14 @@
       alert(
         'Could not start webcam: ' +
           (err && err.message ? err.message : 'Permission denied or no camera found.') +
-          '\n\nYou can still drive using Arrow Keys or WASD!'
+          '\n\nYou can still drive the in-built game using Arrow Keys or WASD!'
       );
     }
   }
 
   function stopCamera() {
     cameraActive = false;
+    releaseBridgeKeys();
     if (mediaStream) {
       mediaStream.getTracks().forEach((t) => t.stop());
       mediaStream = null;
@@ -357,7 +656,7 @@
     if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = true;
     if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = true;
     if (e.key === 'r' || e.key === 'R') toggleRecording();
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && activeMode === 'inbuilt') {
       e.preventDefault();
       resetAndStartGame();
     }
@@ -395,7 +694,7 @@
     else steerState.throttle = 'NEUTRAL';
   }
 
-  // ==================== ARCADE HIGHWAY RACER ENGINE ====================
+  // ==================== IN-BUILT ARCADE HIGHWAY RACER ====================
   const ROAD_LEFT = 210;
   const ROAD_RIGHT = 690;
   const ROAD_W = ROAD_RIGHT - ROAD_LEFT;
@@ -410,7 +709,7 @@
     carW: 46,
     carH: 86,
     carTilt: 0,
-    speed: 0, // km/h
+    speed: 0,
     roadOffset: 0,
     score: 0,
     best: Number(localStorage.getItem('vsw_best_score') || 0),
@@ -444,7 +743,6 @@
   function spawnTrafficCar() {
     const lane = Math.floor(Math.random() * LANES);
     const x = ROAD_LEFT + lane * LANE_W + LANE_W / 2;
-    // Prevent overlapping spawns
     for (const c of game.traffic) {
       if (Math.abs(c.x - x) < 40 && c.y < 140) return;
     }
@@ -462,20 +760,17 @@
 
   function updateGame(dt) {
     applyKeyboardFallbackIfNeeded();
-    if (!game.running) return;
+    if (activeMode !== 'inbuilt' || !game.running) return;
 
-    // Speed physics
     if (steerState.throttle === 'ACCEL') {
       game.speed = Math.min(240, game.speed + 115 * dt);
     } else if (steerState.throttle === 'BRAKE') {
       game.speed = Math.max(25, game.speed - 190 * dt);
     } else {
-      // Gentle cruise drag toward 80 km/h when neutral so demo keeps moving smoothly
       const target = 80;
       game.speed += (target - game.speed) * Math.min(1, dt * 1.4);
     }
 
-    // Steering physics
     let steerVec = 0;
     if (steerState.direction === 'LEFT') steerVec = -Math.max(0.25, steerState.strength);
     else if (steerState.direction === 'RIGHT') steerVec = Math.max(0.25, steerState.strength);
@@ -485,12 +780,10 @@
     game.carX = Math.max(ROAD_LEFT + 34, Math.min(ROAD_RIGHT - 34, game.carX));
     game.carTilt += (steerVec * 0.22 - game.carTilt) * Math.min(1, dt * 12);
 
-    // Road scroll & score
     const pxPerSec = game.speed * 4.4;
     game.roadOffset = (game.roadOffset + pxPerSec * dt) % 64;
-    game.score += (game.speed * dt) * 0.4;
+    game.score += game.speed * dt * 0.4;
 
-    // Exhaust particles when accelerating
     if (steerState.throttle === 'ACCEL' && Math.random() < 0.65) {
       game.particles.push({
         x: game.carX + (Math.random() - 0.5) * 16,
@@ -507,7 +800,6 @@
       if (p.life <= 0) game.particles.splice(i, 1);
     }
 
-    // Traffic spawning
     game.spawnTimer -= dt;
     if (game.spawnTimer <= 0) {
       spawnTrafficCar();
@@ -515,13 +807,11 @@
       game.spawnTimer = difficulty + Math.random() * 0.45;
     }
 
-    // Update traffic & check collisions
     for (let i = game.traffic.length - 1; i >= 0; i--) {
       const c = game.traffic[i];
       const relSpeed = Math.max(60, (game.speed - c.speed) * 3.8 + 160);
       c.y += relSpeed * dt;
 
-      // Near miss bonus
       if (!c.passed && c.y > game.carY + 30) {
         c.passed = true;
         if (Math.abs(c.x - game.carX) < 88) {
@@ -531,7 +821,6 @@
         }
       }
 
-      // AABB collision
       const hitX = Math.abs(c.x - game.carX) < (c.w + game.carW) * 0.42;
       const hitY = Math.abs(c.y - game.carY) < (c.h + game.carH) * 0.43;
       if (hitX && hitY) {
@@ -566,33 +855,27 @@
     ctx.translate(x, y);
     ctx.rotate(tilt);
 
-    // Shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     roundRect(ctx, -w / 2 + 5, -h / 2 + 6, w, h, 10);
     ctx.fill();
 
-    // Body
     ctx.fillStyle = color;
     roundRect(ctx, -w / 2, -h / 2, w, h, 10);
     ctx.fill();
 
-    // Windshield & cabin
     ctx.fillStyle = '#0f172a';
     roundRect(ctx, -w / 2 + 6, -h / 2 + 16, w - 12, h - 36, 6);
     ctx.fill();
 
-    // Roof highlight
     ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
     roundRect(ctx, -w / 2 + 10, -h / 2 + 26, w - 20, h - 54, 4);
     ctx.fill();
 
-    // Headlights
     ctx.fillStyle = isPlayer ? '#e0f2fe' : '#fef08a';
     ctx.fillRect(-w / 2 + 6, -h / 2 + 2, 9, 4);
     ctx.fillRect(w / 2 - 15, -h / 2 + 2, 9, 4);
 
     if (isPlayer) {
-      // Headlight beam cones
       const grad = ctx.createLinearGradient(0, -h / 2, 0, -h / 2 - 95);
       grad.addColorStop(0, 'rgba(0, 212, 255, 0.28)');
       grad.addColorStop(1, 'rgba(0, 212, 255, 0)');
@@ -606,7 +889,6 @@
       ctx.fill();
     }
 
-    // Brake lights
     ctx.fillStyle = braking ? '#ff1e42' : '#991b1b';
     ctx.fillRect(-w / 2 + 6, h / 2 - 5, 10, 4);
     ctx.fillRect(w / 2 - 16, h / 2 - 5, 10, 4);
@@ -624,18 +906,92 @@
     ctx.closePath();
   }
 
+  function drawCockpitWheel(ctx, cx, cy, r, angleDeg, direction, strength, throttle) {
+    ctx.save();
+
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 212, 255, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const rimColor =
+      direction === 'LEFT' ? '#60a5fa' : direction === 'RIGHT' ? '#34d399' : '#00d4ff';
+    if (direction !== 'STRAIGHT' && strength > 0.05) {
+      ctx.beginPath();
+      const span = 0.3 + strength * 1.1;
+      if (direction === 'LEFT') {
+        ctx.arc(cx, cy, r + 10, -Math.PI / 2 - span, -Math.PI / 2);
+      } else {
+        ctx.arc(cx, cy, r + 10, -Math.PI / 2, -Math.PI / 2 + span);
+      }
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+
+    const clampedRad = (Math.max(-65, Math.min(65, angleDeg)) * Math.PI) / 180;
+    ctx.translate(cx, cy);
+    ctx.rotate(clampedRad);
+
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 14;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.strokeStyle = rimColor;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r + 7, -4);
+    ctx.lineTo(-14, 2);
+    ctx.moveTo(r - 7, -4);
+    ctx.lineTo(14, 2);
+    ctx.moveTo(0, 14);
+    ctx.lineTo(0, r - 7);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffb020';
+    ctx.fillRect(-4, -r - 7, 8, 14);
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+    ctx.strokeStyle = throttle === 'ACCEL' ? '#10b981' : throttle === 'BRAKE' ? '#f43f5e' : '#ffb020';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.restore();
+
+    ctx.save();
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText('STEERING WHEEL', cx, cy + r + 30);
+    ctx.restore();
+  }
+
   function renderGame() {
     const W = gameCanvas.width;
     const H = gameCanvas.height;
 
-    // Background shoulders
     const bgGrad = gCtx.createLinearGradient(0, 0, 0, H);
     bgGrad.addColorStop(0, '#070b1a');
     bgGrad.addColorStop(1, '#0c152e');
     gCtx.fillStyle = bgGrad;
     gCtx.fillRect(0, 0, W, H);
 
-    // Side cyber grid lines
     gCtx.strokeStyle = 'rgba(0, 212, 255, 0.08)';
     gCtx.lineWidth = 1;
     for (let y = (game.roadOffset % 64) - 64; y < H; y += 64) {
@@ -647,11 +1003,9 @@
       gCtx.stroke();
     }
 
-    // Asphalt road
     gCtx.fillStyle = '#111827';
     gCtx.fillRect(ROAD_LEFT, 0, ROAD_W, H);
 
-    // Road rumble strips
     for (let y = -64 + (game.roadOffset % 64); y < H; y += 32) {
       const alt = Math.floor((y - game.roadOffset) / 32) % 2 === 0;
       gCtx.fillStyle = alt ? '#00d4ff' : '#1e293b';
@@ -659,7 +1013,6 @@
       gCtx.fillRect(ROAD_RIGHT, y, 10, 32);
     }
 
-    // Lane dividers
     gCtx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
     gCtx.lineWidth = 3;
     gCtx.setLineDash([28, 36]);
@@ -673,7 +1026,6 @@
     }
     gCtx.setLineDash([]);
 
-    // Particles
     for (const p of game.particles) {
       gCtx.fillStyle = `rgba(0, 212, 255, ${Math.max(0, p.life * 2.2)})`;
       gCtx.beginPath();
@@ -681,12 +1033,10 @@
       gCtx.fill();
     }
 
-    // Traffic
     for (const c of game.traffic) {
       drawCar(gCtx, c.x, c.y, c.w, c.h, c.color, 0, false, false);
     }
 
-    // Player car
     drawCar(
       gCtx,
       game.carX,
@@ -699,10 +1049,8 @@
       steerState.throttle === 'BRAKE'
     );
 
-    // On-canvas prominent Virtual Steering Wheel Cockpit HUD (bottom-right)
     drawCockpitWheel(gCtx, W - 102, H - 96, 62, steerState.angle, steerState.direction, steerState.strength, steerState.throttle);
 
-    // Picture-in-picture live webcam + hand landmarks inside game stage when camera is active
     if (cameraActive) {
       gCtx.save();
       const pipW = 192;
@@ -719,7 +1067,6 @@
       gCtx.restore();
     }
 
-    // On-canvas mini steering angle + throttle badge (bottom-left)
     gCtx.save();
     gCtx.fillStyle = 'rgba(2, 6, 23, 0.82)';
     roundRect(gCtx, 18, H - 104, 178, 86, 10);
@@ -740,7 +1087,6 @@
         : '#f8fafc';
     gCtx.fillText(`${steerState.direction} ${steerState.angle >= 0 ? '+' : ''}${steerState.angle.toFixed(0)}°`, 30, H - 54);
 
-    // Gas / Brake pedal indicator bars
     const accelOn = steerState.throttle === 'ACCEL';
     const brakeOn = steerState.throttle === 'BRAKE';
     gCtx.fillStyle = accelOn ? '#10b981' : 'rgba(148, 163, 184, 0.2)';
@@ -756,7 +1102,6 @@
     gCtx.fillText('BRAKE [DN]', 114, H - 30);
     gCtx.restore();
 
-    // Near miss callout
     if (game.nearMissTimer > 0) {
       gCtx.save();
       gCtx.font = 'bold 26px "Segoe UI", sans-serif';
@@ -765,91 +1110,6 @@
       gCtx.fillText(game.nearMissMsg, W / 2, 86);
       gCtx.restore();
     }
-  }
-
-  function drawCockpitWheel(ctx, cx, cy, r, angleDeg, direction, strength, throttle) {
-    ctx.save();
-
-    // Translucent circular backing plate
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r + 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0, 212, 255, 0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Active turn glow arc around wheel
-    const rimColor =
-      direction === 'LEFT' ? '#60a5fa' : direction === 'RIGHT' ? '#34d399' : '#00d4ff';
-    if (direction !== 'STRAIGHT' && strength > 0.05) {
-      ctx.beginPath();
-      const span = 0.3 + strength * 1.1;
-      if (direction === 'LEFT') {
-        ctx.arc(cx, cy, r + 10, -Math.PI / 2 - span, -Math.PI / 2);
-      } else {
-        ctx.arc(cx, cy, r + 10, -Math.PI / 2, -Math.PI / 2 + span);
-      }
-      ctx.strokeStyle = rimColor;
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-    }
-
-    // Rotate wheel body
-    const clampedRad = (Math.max(-65, Math.min(65, angleDeg)) * Math.PI) / 180;
-    ctx.translate(cx, cy);
-    ctx.rotate(clampedRad);
-
-    // Outer thick grip ring
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 14;
-    ctx.stroke();
-
-    // Neon accent rim
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.strokeStyle = rimColor;
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    // 3 sporty spokes
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 7;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-r + 7, -4);
-    ctx.lineTo(-14, 2);
-    ctx.moveTo(r - 7, -4);
-    ctx.lineTo(14, 2);
-    ctx.moveTo(0, 14);
-    ctx.lineTo(0, r - 7);
-    ctx.stroke();
-
-    // Top 12-o'clock centering stripe
-    ctx.fillStyle = '#ffb020';
-    ctx.fillRect(-4, -r - 7, 8, 14);
-
-    // Center horn hub
-    ctx.beginPath();
-    ctx.arc(0, 0, 16, 0, Math.PI * 2);
-    ctx.fillStyle = '#0f172a';
-    ctx.fill();
-    ctx.strokeStyle = throttle === 'ACCEL' ? '#10b981' : throttle === 'BRAKE' ? '#f43f5e' : '#ffb020';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.restore();
-
-    // Label beneath cockpit wheel
-    ctx.save();
-    ctx.font = 'bold 10px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText('STEERING WHEEL', cx, cy + r + 30);
-    ctx.restore();
   }
 
   // ==================== TELEMETRY DOM SYNC ====================
@@ -925,16 +1185,14 @@
 
   function renderCompositeFrame() {
     if (!isRecording) return;
-    const W = recordCanvas.width; // 1280
-    const H = recordCanvas.height; // 720
+    const W = recordCanvas.width;
+    const H = recordCanvas.height;
 
     rCtx.fillStyle = '#060914';
     rCtx.fillRect(0, 0, W, H);
 
-    // Left 880px: Game stage
     rCtx.drawImage(gameCanvas, 16, 60, 864, 592);
 
-    // Right column: Webcam feed + Telemetry card
     const rx = 896;
     const rw = 368;
     rCtx.fillStyle = '#0f172a';
@@ -950,7 +1208,6 @@
       rCtx.textAlign = 'left';
     }
 
-    // Telemetry box under webcam
     rCtx.fillStyle = '#0f172a';
     roundRect(rCtx, rx, 326, rw, 326, 12);
     rCtx.fill();
@@ -977,13 +1234,12 @@
 
     rCtx.fillStyle = '#ffb020';
     rCtx.font = 'bold 22px ui-monospace, monospace';
-    rCtx.fillText(`SPEED: ${Math.round(game.speed)} km/h`, rx + 20, 558);
+    rCtx.fillText(`MODE: ${activeMode.toUpperCase()}`, rx + 20, 558);
     rCtx.fillText(`SCORE: ${Math.floor(game.score)}`, rx + 20, 596);
     rCtx.fillStyle = '#94a3b8';
     rCtx.font = '14px ui-monospace, monospace';
     rCtx.fillText(`CV FPS: ${Math.round(steerState.fps)}  |  github.com/Damncoolcoder`, rx + 20, 634);
 
-    // Top banner
     rCtx.fillStyle = '#f1f5f9';
     rCtx.font = 'bold 20px "Segoe UI", sans-serif';
     rCtx.fillText('Virtual Steering Wheel — MediaPipe Hands Live Demo', 18, 38);
@@ -1002,11 +1258,8 @@
   }
 
   function toggleRecording() {
-    if (isRecording) {
-      stopRecording();
-    } else {
-      startRecording();
-    }
+    if (isRecording) stopRecording();
+    else startRecording();
   }
 
   function startRecording() {
@@ -1015,21 +1268,20 @@
       return;
     }
 
-    if (!game.running) resetAndStartGame();
+    if (activeMode === 'inbuilt' && !game.running) resetAndStartGame();
 
     recordedChunks = [];
     recordStartTime = Date.now();
     isRecording = true;
 
     const stream = recordCanvas.captureStream(30);
-    const mimeCandidates = [
-      'video/webm;codecs=vp9',
-      'video/webm;codecs=vp8',
-      'video/webm',
-    ];
+    const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
 
-    mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 3_500_000 } : undefined);
+    mediaRecorder = new MediaRecorder(
+      stream,
+      mimeType ? { mimeType, videoBitsPerSecond: 3_500_000 } : undefined
+    );
     mediaRecorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) recordedChunks.push(e.data);
     };

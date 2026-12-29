@@ -2,9 +2,10 @@ import argparse
 import math
 import os
 import platform
+import subprocess
 import threading
 import time
-from flask import Flask, jsonify, render_template, send_from_directory
+from flask import Flask, jsonify, render_template, request, send_from_directory
 from flask_cors import CORS
 
 # ==================== CONFIG ====================
@@ -17,6 +18,7 @@ MIN_DETECTION_CONF = 0.7
 MIN_TRACKING_CONF  = 0.5
 GRACE_FRAMES       = 8
 OPEN_FINGER_THRESH = 3
+BRIDGE_TIMEOUT_SEC = 1.5
 
 steering_state = {
     'angle': 0.0,
@@ -32,14 +34,137 @@ steering_state = {
 steering_lock = threading.Lock()
 
 
+# ==================== OS KEY BRIDGE (FOR ASPHALT / PC & WEB GAMES) ====================
+class DesktopKeyBridge:
+    """Safely translates steering & throttle commands into OS-level keyboard presses via pynput."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.available = False
+        self.keyboard = None
+        self.Key = None
+        self.held = set()
+        self.enabled = False
+        self.keymap = 'arrows'  # 'arrows' | 'wasd'
+        self.last_heartbeat = 0.0
+        self.last_state = {'direction': 'STRAIGHT', 'throttle': 'NEUTRAL'}
+
+        try:
+            from pynput.keyboard import Controller, Key
+            self.keyboard = Controller()
+            self.Key = Key
+            self.available = True
+        except Exception as exc:
+            print(f"[WARN] pynput unavailable ({exc}); OS key injection disabled.")
+
+        watchdog = threading.Thread(target=self._watchdog_loop, daemon=True)
+        watchdog.start()
+
+    def _keys_for_map(self, keymap):
+        if keymap == 'wasd':
+            return {'left': 'a', 'right': 'd', 'up': 'w', 'down': 's'}
+        return {
+            'left': self.Key.left,
+            'right': self.Key.right,
+            'up': self.Key.up,
+            'down': self.Key.down,
+        }
+
+    def _release_all_locked(self):
+        if not self.available:
+            self.held.clear()
+            return
+        for k in list(self.held):
+            try:
+                self.keyboard.release(k)
+            except Exception:
+                pass
+        self.held.clear()
+
+    def release_all(self):
+        with self.lock:
+            self._release_all_locked()
+            self.last_state = {'direction': 'STRAIGHT', 'throttle': 'NEUTRAL'}
+
+    def apply(self, direction, throttle, keymap='arrows', enabled=True):
+        with self.lock:
+            if not self.available:
+                return {'ok': False, 'error': 'pynput not installed'}
+
+            keymap = 'wasd' if str(keymap).lower() == 'wasd' else 'arrows'
+            if keymap != self.keymap or not enabled:
+                self._release_all_locked()
+
+            self.keymap = keymap
+            self.enabled = bool(enabled)
+            self.last_heartbeat = time.time()
+
+            if not self.enabled:
+                self.last_state = {'direction': 'STRAIGHT', 'throttle': 'NEUTRAL'}
+                return {'ok': True, 'held': []}
+
+            mapping = self._keys_for_map(keymap)
+            desired = set()
+            if direction == 'LEFT':
+                desired.add(mapping['left'])
+            elif direction == 'RIGHT':
+                desired.add(mapping['right'])
+
+            if throttle == 'ACCEL':
+                desired.add(mapping['up'])
+            elif throttle == 'BRAKE':
+                desired.add(mapping['down'])
+
+            # Release keys no longer desired
+            for k in list(self.held - desired):
+                try:
+                    self.keyboard.release(k)
+                except Exception:
+                    pass
+                self.held.discard(k)
+
+            # Press newly desired keys
+            for k in list(desired - self.held):
+                try:
+                    self.keyboard.press(k)
+                    self.held.add(k)
+                except Exception:
+                    pass
+
+            self.last_state = {'direction': direction, 'throttle': throttle}
+            return {'ok': True, 'held': [str(k) for k in self.held]}
+
+    def _watchdog_loop(self):
+        """Dead-man switch: release all keys if browser stops sending updates."""
+        while True:
+            time.sleep(0.35)
+            with self.lock:
+                if self.held and (time.time() - self.last_heartbeat) > BRIDGE_TIMEOUT_SEC:
+                    self._release_all_locked()
+                    self.last_state = {'direction': 'STRAIGHT', 'throttle': 'NEUTRAL'}
+
+    def status(self):
+        with self.lock:
+            return {
+                'online': True,
+                'pynput_available': self.available,
+                'enabled': self.enabled,
+                'keymap': self.keymap,
+                'held': [str(k) for k in self.held],
+                'os': platform.system(),
+                'python_cv_active': steering_state['python_cv_active'],
+            }
+
+
+key_bridge = DesktopKeyBridge()
+
+
 def start_python_cv_thread():
     """Optional server-side OpenCV + MediaPipe + pynput loop (--desktop-cv)."""
     import cv2
     import mediapipe as mp
     import numpy as np
-    from pynput.keyboard import Key, Controller
 
-    keyboard = Controller()
     mp_hands = mp.solutions.hands
 
     def is_open_hand(hand_landmarks):
@@ -50,81 +175,6 @@ def start_python_cv_thread():
             if hand_landmarks.landmark[tip].y < hand_landmarks.landmark[pip].y
         )
         return extended >= OPEN_FINGER_THRESH
-
-    class SteeringController:
-        def __init__(self):
-            self.keys_held = {Key.left: False, Key.right: False, Key.up: False, Key.down: False}
-            self.angle_history = []
-            self.HISTORY_LEN = 1
-
-        def _press(self, key):
-            if not self.keys_held[key]:
-                keyboard.press(key)
-                self.keys_held[key] = True
-
-        def _release(self, key):
-            if self.keys_held[key]:
-                keyboard.release(key)
-                self.keys_held[key] = False
-
-        def release_all(self):
-            for key in list(self.keys_held.keys()):
-                try:
-                    keyboard.release(key)
-                except Exception:
-                    pass
-                self.keys_held[key] = False
-            self.angle_history.clear()
-
-        def smooth_angle(self, raw_angle):
-            self.angle_history.append(raw_angle)
-            if len(self.angle_history) > self.HISTORY_LEN:
-                self.angle_history.pop(0)
-            return float(np.mean(self.angle_history))
-
-        def update_steer(self, left_wrist, right_wrist):
-            dx = right_wrist[0] - left_wrist[0]
-            dy = right_wrist[1] - left_wrist[1]
-            angle = self.smooth_angle(math.degrees(math.atan2(dy, dx)))
-
-            direction = "STRAIGHT"
-            if angle < -DEAD_ZONE_DEG:
-                direction = "LEFT"
-            elif angle > DEAD_ZONE_DEG:
-                direction = "RIGHT"
-            elif self.keys_held[Key.left] and angle > -RELEASE_ZONE_DEG:
-                direction = "STRAIGHT"
-            elif self.keys_held[Key.right] and angle < RELEASE_ZONE_DEG:
-                direction = "STRAIGHT"
-
-            strength = 0.0
-            if direction == "LEFT":
-                strength = min(1.0, (abs(angle) - DEAD_ZONE_DEG) / (SOFT_ZONE_DEG - DEAD_ZONE_DEG))
-                self._press(Key.left)
-                self._release(Key.right)
-            elif direction == "RIGHT":
-                strength = min(1.0, (abs(angle) - DEAD_ZONE_DEG) / (SOFT_ZONE_DEG - DEAD_ZONE_DEG))
-                self._press(Key.right)
-                self._release(Key.left)
-            else:
-                self._release(Key.left)
-                self._release(Key.right)
-
-            return angle, direction, strength
-
-        def update_throttle(self, left_open, right_open):
-            if (not left_open) and (not right_open):
-                self._press(Key.up)
-                self._release(Key.down)
-                return "ACCEL"
-            elif left_open and right_open:
-                self._press(Key.down)
-                self._release(Key.up)
-                return "BRAKE"
-            else:
-                self._release(Key.up)
-                self._release(Key.down)
-                return "NEUTRAL"
 
     def worker():
         backend = cv2.CAP_AVFOUNDATION if platform.system() == "Darwin" else cv2.CAP_ANY
@@ -140,7 +190,6 @@ def start_python_cv_thread():
         cap.set(cv2.CAP_PROP_FPS, 60)
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
-        controller = SteeringController()
         hands = mp_hands.Hands(
             static_image_mode=False,
             max_num_hands=2,
@@ -186,19 +235,24 @@ def start_python_cv_thread():
                         lost_frames = 0
                         lx_n, ly_n, left_open = detected[0]
                         rx_n, ry_n, right_open = detected[1]
-                        angle, direction, strength = controller.update_steer((lx_n, ly_n), (rx_n, ry_n))
-                        throttle_mode = controller.update_throttle(left_open, right_open)
+                        dx = rx_n - lx_n
+                        dy = ry_n - ly_n
+                        angle = math.degrees(math.atan2(dy, dx))
+                        direction = "LEFT" if angle < -DEAD_ZONE_DEG else ("RIGHT" if angle > DEAD_ZONE_DEG else "STRAIGHT")
+                        strength = 0.0 if direction == "STRAIGHT" else min(1.0, (abs(angle) - DEAD_ZONE_DEG) / (SOFT_ZONE_DEG - DEAD_ZONE_DEG))
+                        throttle_mode = "ACCEL" if (not left_open and not right_open) else ("BRAKE" if (left_open and right_open) else "NEUTRAL")
+                        key_bridge.apply(direction, throttle_mode, keymap=key_bridge.keymap, enabled=True)
                     else:
                         lost_frames += 1
                         if lost_frames >= GRACE_FRAMES:
-                            controller.release_all()
+                            key_bridge.release_all()
                             angle, direction, strength = 0.0, "STRAIGHT", 0.0
                             throttle_mode = "NEUTRAL"
                             left_open = right_open = False
                 else:
                     lost_frames += 1
                     if lost_frames >= GRACE_FRAMES:
-                        controller.release_all()
+                        key_bridge.release_all()
                         angle, direction, strength = 0.0, "STRAIGHT", 0.0
                         throttle_mode = "NEUTRAL"
                         left_open = right_open = False
@@ -219,7 +273,7 @@ def start_python_cv_thread():
                         'fps': fps,
                     })
         finally:
-            controller.release_all()
+            key_bridge.release_all()
             hands.close()
             cap.release()
             with steering_lock:
@@ -234,7 +288,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DOCS_DIR = os.path.join(BASE_DIR, 'docs')
 
 app = Flask(__name__, template_folder='templates')
-CORS(app)
+CORS(app, resources={r"/api/*": {"origins": "*"}})
 
 
 @app.route('/')
@@ -263,28 +317,101 @@ def get_steering():
 
 @app.route('/api/health')
 def health():
-    return jsonify({'status': 'ok', 'python_cv_active': steering_state['python_cv_active']})
+    return jsonify({'status': 'ok', **key_bridge.status()})
+
+
+@app.route('/api/bridge/status', methods=['GET'])
+def bridge_status():
+    return jsonify(key_bridge.status())
+
+
+@app.route('/api/bridge/control', methods=['POST'])
+def bridge_control():
+    payload = request.get_json(silent=True) or {}
+    direction = str(payload.get('direction', 'STRAIGHT')).upper()
+    throttle = str(payload.get('throttle', 'NEUTRAL')).upper()
+    keymap = str(payload.get('keymap', 'arrows')).lower()
+    enabled = bool(payload.get('enabled', True))
+    result = key_bridge.apply(direction, throttle, keymap=keymap, enabled=enabled)
+    return jsonify(result)
+
+
+@app.route('/api/bridge/release', methods=['POST'])
+def bridge_release():
+    key_bridge.release_all()
+    return jsonify({'ok': True})
+
+
+@app.route('/api/bridge/browse', methods=['POST'])
+def bridge_browse():
+    """Open a native OS file picker dialog on the user's machine to select a local game."""
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes('-topmost', True)
+        path = filedialog.askopenfilename(
+            title='Select Local PC Game Executable or Shortcut',
+            filetypes=[
+                ('Games & Shortcuts', '*.exe *.lnk *.bat *.cmd *.url *.app'),
+                ('All Files', '*.*'),
+            ],
+        )
+        root.destroy()
+        if not path:
+            return jsonify({'ok': False, 'cancelled': True})
+        return jsonify({'ok': True, 'path': path, 'name': os.path.basename(path)})
+    except Exception as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 500
+
+
+@app.route('/api/bridge/launch', methods=['POST'])
+def bridge_launch():
+    """Launch a selected local game executable, shortcut, or store protocol URI (e.g. Asphalt / Steam)."""
+    payload = request.get_json(silent=True) or {}
+    target = str(payload.get('target', '')).strip()
+    if not target:
+        return jsonify({'ok': False, 'error': 'No game path or launch URI provided.'}), 400
+
+    allowed_schemes = ('steam://', 'xbox://', 'ms-windows-store://', 'com.epicgames.launcher://', 'asphalt9://')
+    is_uri = target.lower().startswith(allowed_schemes)
+
+    if not is_uri and not os.path.exists(target):
+        return jsonify({'ok': False, 'error': f'File not found: {target}'}), 404
+
+    try:
+        if platform.system() == 'Windows':
+            os.startfile(target)  # type: ignore[attr-defined]
+        elif platform.system() == 'Darwin':
+            subprocess.Popen(['open', target])
+        else:
+            subprocess.Popen(['xdg-open', target])
+        return jsonify({'ok': True, 'launched': target})
+    except Exception as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 500
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Virtual Steering Wheel Web Server')
+    parser = argparse.ArgumentParser(description='Virtual Steering Wheel — Web Server & Desktop Key Bridge')
     parser.add_argument('--port', type=int, default=int(os.environ.get('PORT', 5000)))
-    parser.add_argument('--host', default='0.0.0.0')
+    parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument(
         '--desktop-cv',
         action='store_true',
         default=os.environ.get('ENABLE_PYTHON_CV') == '1',
-        help='Start server-side Python OpenCV/pynput webcam thread (instead of browser MediaPipe webcam).',
+        help='Also start server-side Python OpenCV webcam thread (default uses browser MediaPipe + Local Key Bridge).',
     )
     args = parser.parse_args()
 
     if args.desktop_cv:
         start_python_cv_thread()
 
-    print("=" * 60)
-    print("  Virtual Steering Wheel — Local Web Server")
+    print("=" * 66)
+    print("  Virtual Steering Wheel — Web App + Local PC Key Bridge")
     print(f"  Open: http://localhost:{args.port}")
-    print("  Mode:", "Python Desktop CV + Web UI" if args.desktop_cv else "Browser MediaPipe Hands + Video Recorder")
-    print("=" * 60)
+    print("  Desktop Key Bridge: ACTIVE (supports Asphalt, PC .exe & Web Games)")
+    print("=" * 66)
 
     app.run(debug=False, port=args.port, host=args.host)

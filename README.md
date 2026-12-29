@@ -17,13 +17,20 @@ A real-time webcam **Virtual Steering Wheel** powered by **MediaPipe Hands**, **
 
 ---
 
+## 3 Ways to Play (In-Built, Web & Local PC Games)
+
+Switch modes anytime right from the top bar of the live app:
+
+1. **🏁 In-Built Game (`Neon Highway Racer`):** Built-in 60 FPS HTML5 Canvas arcade racing game with an on-screen rotating **Cockpit Virtual Steering Wheel**, oncoming traffic, near-miss combos, gas/brake pedal HUD, and Arrow/WASD keyboard fallback.
+2. **🌐 Web Game (Any Browser Racing Game):** Pick curated presets (**Slow Roads**, **HexGL**, **Car Simulator Arena**, **Poki Racing**, **CrazyGames Cars**) or paste any web game URL to load in the frame or open in a new tab.
+3. **💻 Local PC Game (Asphalt, Trackmania, Forza, NFS, or Any `.exe`):** Browse for any installed `.exe` / `.lnk` game on your PC (or click presets like **Asphalt Legends Unite** / **Trackmania**), choose **Arrow Keys (`↑↓←→`)** or **WASD**, and launch directly through the **Local PC Key Bridge** (`python app.py`) — which safely streams your browser's MediaPipe hand steering into real OS keyboard events via `pynput` (with an automatic 1.5s dead-man key release).
+
 ## Project Overview
 
 - **Browser Edition (Zero Install — GitHub Pages):** Try it live at **[https://damncoolcoder.github.io/virtual-steering-wheel/](https://damncoolcoder.github.io/virtual-steering-wheel/)**. MediaPipe Hands runs 100% locally in your browser via WebAssembly/WebGL (no video ever leaves your device).
 - **Real-Time Hand-Axis Steering:** Detects 21 hand landmarks per hand, computes the angle between both wrists (`atan2(dy, dx)`), applies configurable dead-zone filtering & smoothing, and drives an on-screen rotating **Cockpit Virtual Steering Wheel** and telemetry gauges.
-- **Playable Neon Highway Racer:** Built-in 60 FPS HTML5 Canvas arcade racing game with oncoming traffic, near-miss combos, gas/brake pedal indicators, and Arrow/WASD keyboard fallback.
 - **Built-In 720p Demo Video Recorder (`Record Demo Video` or `R` key):** Composites gameplay, webcam hand landmarks, and live steering telemetry onto a `1280×720` canvas stream via `MediaRecorder` for one-click `.webm` export.
-- **Python Desktop Mode (`steering_wheel.py`):** Native OpenCV + MediaPipe + `pynput` controller that maps steering and throttle gestures to real OS arrow keys for Trackmania, Hill Climb Racing, TORCS, Chrome Dino, or any keyboard-driven racing game — with `R`-key `.mp4` recording.
+- **Python Desktop Mode (`steering_wheel.py` & `app.py`):** Run `python app.py` to activate the Local PC Key Bridge + native Windows game file browser (`/api/bridge/browse`, `/api/bridge/launch`, `/api/bridge/control`), or run `python steering_wheel.py` for the standalone OpenCV + `pynput` window with `R`-key `.mp4` capture.
 
 ---
 
