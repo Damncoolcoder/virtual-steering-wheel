@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual Steering Wheel - Legacy Game View</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0a0e27;
+            color: #fff;
+            overflow: hidden;
+        }
+        .container {
+            display: flex;
+            height: 100vh;
+            gap: 10px;
+            padding: 10px;
+            background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 100%);
+        }
+        .game-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(0, 180, 255, 0.3);
+            background: #000;
+        }
+        .game-header {
+            background: linear-gradient(90deg, #00b4ff, #0080ff);
+            padding: 12px 20px;
+            font-size: 18px;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .game-status { font-size: 12px; opacity: 0.9; }
+        .game-frame { flex: 1; display: flex; align-items: center; justify-content: center; background: #000; }
+        iframe { width: 100%; height: 100%; border: none; display: block; }
+        .control-panel {
+            width: 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: rgba(20, 30, 60, 0.8);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(0, 180, 255, 0.2);
+            border: 2px solid rgba(0, 180, 255, 0.3);
+            overflow-y: auto;
+        }
+        .control-title {
+            font-size: 18px; font-weight: bold; color: #00b4ff; text-align: center;
+            border-bottom: 2px solid #00b4ff; padding-bottom: 12px;
+        }
+        .status-item {
+            background: rgba(0, 180, 255, 0.1); padding: 12px; border-radius: 6px;
+            border-left: 4px solid #00b4ff; display: flex; justify-content: space-between; align-items: center;
+        }
+        .status-label { font-size: 13px; font-weight: 600; color: #b0b0b0; text-transform: uppercase; letter-spacing: 1px; }
+        .status-value { font-size: 14px; font-weight: bold; color: #00ff88; font-family: 'Courier New', monospace; }
+        .steering-gauge { background: rgba(0, 180, 255, 0.1); padding: 15px; border-radius: 6px; border: 2px solid #00b4ff; }
+        .gauge-label { font-size: 12px; font-weight: 600; color: #b0b0b0; margin-bottom: 8px; text-transform: uppercase; }
+        .gauge-bar { background: rgba(0, 0, 0, 0.5); height: 20px; border-radius: 4px; position: relative; overflow: hidden; border: 1px solid #00b4ff; }
+        .gauge-fill { height: 100%; background: linear-gradient(90deg, #ff4400, #ffaa00, #00ff88); width: 50%; transition: width 0.05s ease; }
+        .gauge-center { position: absolute; left: 50%; top: 0; width: 2px; height: 100%; background: #00b4ff; opacity: 0.5; }
+        .direction-indicator { display: flex; gap: 10px; justify-content: space-around; margin-top: 10px; }
+        .direction-arrow {
+            width: 35px; height: 35px; background: rgba(0, 180, 255, 0.1); border: 2px solid #00b4ff;
+            border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 18px; opacity: 0.5;
+        }
+        .direction-arrow.active { opacity: 1; background: rgba(0, 255, 136, 0.3); border-color: #00ff88; box-shadow: 0 0 15px rgba(0, 255, 136, 0.5); }
+        .throttle-section { background: rgba(0, 180, 255, 0.1); padding: 15px; border-radius: 6px; border: 2px solid #00b4ff; text-align: center; }
+        .throttle-label { font-size: 12px; font-weight: 600; color: #b0b0b0; margin-bottom: 10px; text-transform: uppercase; }
+        .throttle-display { font-size: 24px; font-weight: bold; padding: 15px; border-radius: 4px; background: rgba(0, 0, 0, 0.5); font-family: 'Courier New', monospace; letter-spacing: 2px; }
+        .throttle-display.accel { color: #00ff88; border: 2px solid #00ff88; }
+        .throttle-display.brake { color: #ff4400; border: 2px solid #ff4400; }
+        .throttle-display.neutral { color: #b0b0b0; border: 2px solid #b0b0b0; }
+        .hand-status { display: flex; gap: 10px; margin-top: 10px; }
+        .hand-indicator { flex: 1; padding: 10px; border-radius: 4px; font-size: 12px; font-weight: bold; text-align: center; background: rgba(0, 0, 0, 0.5); border: 2px solid #00b4ff; opacity: 0.6; }
+        .connection-status { background: rgba(0, 0, 0, 0.5); padding: 12px; border-radius: 6px; border: 2px solid #00b4ff; text-align: center; font-size: 12px; }
+        .connection-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff4400; margin-right: 8px; }
+        .connection-dot.connected { background: #00ff88; }
+        .info-text { font-size: 11px; color: #888; text-align: center; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="game-section">
+            <div class="game-header">
+                <span>Car Simulator Arena (Legacy View)</span>
+                <span class="game-status" id="game-status">Connecting...</span>
+            </div>
+            <div class="game-frame">
+                <iframe id="game-frame"
+                    src="https://www.friv.com/z/games/carsimulatorarena/game.html"
+                    sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-pointer-lock allow-presentation"
+                    allow="gamepad; accelerometer; gyroscope; magnetometer">
+                </iframe>
+            </div>
+        </div>
+        <div class="control-panel">
+            <div class="control-title">Steering Status</div>
+            <div class="connection-status">
+                <span class="connection-dot" id="connection-dot"></span>
+                <span id="connection-text">Connecting to steering wheel...</span>
+            </div>
+            <div class="status-item"><span class="status-label">Direction</span><span class="status-value" id="direction">STRAIGHT</span></div>
+            <div class="status-item"><span class="status-label">Angle</span><span class="status-value" id="angle">0.0°</span></div>
+            <div class="steering-gauge">
+                <div class="gauge-label">Steering Force</div>
+                <div class="gauge-bar"><div class="gauge-center"></div><div class="gauge-fill" id="steer-fill"></div></div>
+                <div class="direction-indicator">
+                    <div class="direction-arrow" id="arrow-left">←</div>
+                    <div class="direction-arrow" id="arrow-center">↑</div>
+                    <div class="direction-arrow" id="arrow-right">→</div>
+                </div>
+            </div>
+            <div class="throttle-section">
+                <div class="throttle-label">Throttle Mode</div>
+                <div class="throttle-display" id="throttle-display">NEUTRAL</div>
+                <div class="hand-status">
+                    <div class="hand-indicator" id="left-hand">L: —</div>
+                    <div class="hand-indicator" id="right-hand">R: —</div>
+                </div>
+            </div>
+            <div class="status-item"><span class="status-label">FPS</span><span class="status-value" id="fps">0</span></div>
+            <div class="info-text">Fist = Accelerate · Open = Brake · Tilt hands to steer</div>
+        </div>
+    </div>
+    <script>
+        async function updateSteeringData() {
+            try {
+                const response = await fetch('/api/steering');
+                const data = await response.json();
+                document.getElementById('direction').textContent = data.direction;
+                document.getElementById('angle').textContent = data.angle.toFixed(1) + '°';
+                document.getElementById('fps').textContent = Math.round(data.fps);
+                const throttleDisplay = document.getElementById('throttle-display');
+                throttleDisplay.textContent = data.throttle;
+                throttleDisplay.className = 'throttle-display ' + data.throttle.toLowerCase();
+                document.getElementById('left-hand').textContent = data.both_hands ? (data.left_open ? 'L: OPEN' : 'L: FIST') : 'L: —';
+                document.getElementById('right-hand').textContent = data.both_hands ? (data.right_open ? 'R: OPEN' : 'R: FIST') : 'R: —';
+                document.getElementById('connection-dot').classList.add('connected');
+                document.getElementById('connection-text').textContent = 'Connected to steering wheel';
+                document.getElementById('game-status').textContent = 'Ready';
+            } catch (e) {}
+        }
+        setInterval(updateSteeringData, 80);
+        updateSteeringData();
+    </script>
+</body>
+</html>

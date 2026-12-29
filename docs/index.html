@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virtual Steering Wheel — MediaPipe Hands Arcade &amp; Video Capture</title>
+  <meta name="description" content="Real-time webcam Virtual Steering Wheel powered by MediaPipe Hands. Steer with two hands, accelerate with fists, brake with open palms, play the built-in arcade highway racer, and record demo videos directly in your browser." />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- MediaPipe Hands (Browser Client-Side CV — zero backend required) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+            <circle cx="18" cy="18" r="14" stroke="#00d4ff" stroke-width="2.6" />
+            <circle cx="18" cy="18" r="4" stroke="#ffb020" stroke-width="2.2" />
+            <line x1="5.5" y1="15" x2="14.2" y2="17" stroke="#00d4ff" stroke-width="2.4" stroke-linecap="round" />
+            <line x1="30.5" y1="15" x2="21.8" y2="17" stroke="#00d4ff" stroke-width="2.4" stroke-linecap="round" />
+            <line x1="18" y1="22" x2="18" y2="31.5" stroke="#00d4ff" stroke-width="2.4" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div>
+          <h1>Virtual Steering Wheel</h1>
+          <p class="subtitle">MediaPipe Hands · Real-Time Browser CV · Demo Video Capture</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-camera" class="btn btn-primary" type="button">
+          <span class="dot" id="cam-dot"></span>
+          <span id="cam-btn-label">Start Webcam</span>
+        </button>
+
+        <button id="btn-record" class="btn btn-record" type="button" title="Record composite demo video (Webcam + Game + HUD) [Shortcut: R]">
+          <span class="rec-dot" id="rec-dot"></span>
+          <span id="rec-btn-label">Record Demo Video</span>
+          <span id="rec-timer" class="rec-timer hidden">00:00</span>
+        </button>
+
+        <button id="btn-reset-game" class="btn btn-ghost" type="button" title="Restart arcade race [Shortcut: Space]">
+          Restart Race
+        </button>
+
+        <a class="btn btn-ghost" href="https://github.com/Damncoolcoder/virtual-steering-wheel" target="_blank" rel="noopener noreferrer">
+          GitHub ↗
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left: Live Arcade Highway Racer Canvas -->
+      <section class="stage-card">
+        <div class="stage-header">
+          <div class="stage-title">
+            <span class="badge-live" id="mode-badge">KEYBOARD READY</span>
+            <span>Neon Highway Racer</span>
+          </div>
+          <div class="stage-stats">
+            <span>SPEED <strong id="hud-speed">0</strong> km/h</span>
+            <span>SCORE <strong id="hud-score">0</strong></span>
+            <span>BEST <strong id="hud-best">0</strong></span>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="game-canvas" width="900" height="560"></canvas>
+
+          <!-- Crash / Start Overlay -->
+          <div id="game-overlay" class="game-overlay">
+            <div class="overlay-card">
+              <p class="eyebrow">REAL-TIME HAND STEERING</p>
+              <h2 id="overlay-title">Grip the Air &amp; Drive</h2>
+              <p id="overlay-desc">
+                Click <strong>Start Webcam</strong> and hold both hands up like a steering wheel,
+                or drive immediately with <strong>Arrow Keys / WASD</strong>.
+              </p>
+              <div class="gesture-pills">
+                <span>👊 Both Fists = Accelerate</span>
+                <span>🖐️ Both Open = Brake</span>
+                <span>🔄 Tilt Hands = Steer</span>
+              </div>
+              <div class="overlay-buttons">
+                <button id="overlay-start-cam" class="btn btn-primary" type="button">Start Webcam &amp; Race</button>
+                <button id="overlay-play-keys" class="btn btn-secondary" type="button">Drive with Keyboard</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recording Indicator Pill on Stage -->
+          <div id="stage-rec-pill" class="stage-rec-pill hidden">
+            <span class="rec-pulse"></span>
+            <span>REC <span id="stage-rec-time">00:00</span></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Webcam Feed + Telemetry + Controls -->
+      <aside class="sidebar">
+        <!-- Webcam + MediaPipe Overlay -->
+        <section class="panel webcam-panel">
+          <div class="panel-head">
+            <span>Webcam &amp; Hand Tracking</span>
+            <span id="fps-pill" class="mono-pill">0 FPS</span>
+          </div>
+          <div class="webcam-stage">
+            <video id="webcam-video" playsinline muted class="hidden"></video>
+            <canvas id="webcam-canvas" width="480" height="320"></canvas>
+            <div id="webcam-placeholder" class="webcam-placeholder">
+              <div class="cam-icon">📷</div>
+              <p>Camera inactive</p>
+              <small>Processed 100% locally in your browser via MediaPipe Hands</small>
+            </div>
+          </div>
+          <div class="hand-status-row">
+            <div id="hand-left-chip" class="hand-chip">L: —</div>
+            <div id="hand-both-chip" class="hand-chip neutral">SHOW BOTH HANDS</div>
+            <div id="hand-right-chip" class="hand-chip">R: —</div>
+          </div>
+        </section>
+
+        <!-- Virtual Wheel + Telemetry -->
+        <section class="panel telemetry-panel">
+          <div class="panel-head">
+            <span>Steering Telemetry</span>
+            <span id="dir-badge" class="dir-badge straight">STRAIGHT</span>
+          </div>
+
+          <div class="wheel-and-metrics">
+            <div class="wheel-visual-box">
+              <svg id="wheel-svg" viewBox="0 0 120 120" width="96" height="96">
+                <circle cx="60" cy="60" r="48" fill="none" stroke="#1e293b" stroke-width="10" />
+                <circle id="wheel-rim" cx="60" cy="60" r="48" fill="none" stroke="#00d4ff" stroke-width="5" />
+                <line x1="15" y1="54" x2="48" y2="58" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" />
+                <line x1="105" y1="54" x2="72" y2="58" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" />
+                <line x1="60" y1="72" x2="60" y2="106" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" />
+                <circle cx="60" cy="60" r="13" fill="#0f172a" stroke="#ffb020" stroke-width="3" />
+                <!-- Top marker -->
+                <rect x="57" y="9" width="6" height="10" rx="2" fill="#ffb020" />
+              </svg>
+            </div>
+
+            <div class="metric-stack">
+              <div class="metric-row">
+                <span class="label">Angle</span>
+                <span id="val-angle" class="value mono">0.0°</span>
+              </div>
+              <div class="metric-row">
+                <span class="label">Throttle</span>
+                <span id="val-throttle" class="value mono neutral">NEUTRAL</span>
+              </div>
+              <div class="metric-row">
+                <span class="label">Force</span>
+                <span id="val-strength" class="value mono">0%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="gauge-wrap">
+            <div class="gauge-labels">
+              <span>← LEFT</span>
+              <span>CENTER</span>
+              <span>RIGHT →</span>
+            </div>
+            <div class="gauge-track">
+              <div class="gauge-midline"></div>
+              <div id="gauge-fill" class="gauge-fill"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tuning & Quick Controls -->
+        <section class="panel config-panel">
+          <div class="panel-head">
+            <span>Sensitivity &amp; Options</span>
+            <span class="mono-pill">LIVE</span>
+          </div>
+
+          <label class="slider-row">
+            <span>Dead Zone: <strong id="lbl-deadzone">12°</strong></span>
+            <input id="inp-deadzone" type="range" min="4" max="24" value="12" />
+          </label>
+
+          <label class="slider-row">
+            <span>Sensitivity: <strong id="lbl-sensitivity">1.0×</strong></span>
+            <input id="inp-sensitivity" type="range" min="5" max="20" value="10" />
+          </label>
+
+          <div class="toggle-row">
+            <label class="checkbox-label">
+              <input id="chk-mirror" type="checkbox" checked />
+              <span>Mirror Webcam (Selfie View)</span>
+            </label>
+          </div>
+
+          <div class="shortcuts-note">
+            <strong>Shortcuts:</strong> <code>R</code> Record Demo Video · <code>Space</code> Restart · <code>↑↓←→</code> Keyboard Fallback
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Offscreen Composite Canvas for 1280x720 Demo Video Recording -->
+  <canvas id="record-canvas" width="1280" height="720" class="hidden"></canvas>
+
+  <!-- Captured Video Preview Modal -->
+  <div id="video-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Demo Video Captured</h3>
+        <button id="modal-close" class="btn-icon" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-sub">Your composite recording (Webcam + Hand Landmarks + Steering HUD + Arcade Racer) is ready.</p>
+      <video id="recorded-preview" controls playsinline></video>
+      <div class="modal-actions">
+        <a id="btn-download-video" class="btn btn-primary" download="virtual-steering-wheel-demo.webm">
+          Download Video (.webm)
+        </a>
+        <button id="btn-rerecord" class="btn btn-secondary" type="button">Record Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
