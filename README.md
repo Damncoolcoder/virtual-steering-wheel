@@ -2,8 +2,9 @@
 
 A real-time webcam **Virtual Steering Wheel** powered by **MediaPipe Hands**, **OpenCV**, **Flask**, and **pynput** — allowing you to drive racing games in mid-air with zero external hardware. Includes a **live browser edition on GitHub Pages** with an on-screen rotating cockpit steering wheel, playable Neon Highway Racer, and built-in **720p composite demo video capture**, plus a **Python desktop controller** that drives any PC or browser game via native keyboard events.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-00b4ff?style=for-the-badge)](https://damncoolcoder.github.io/virtual-steering-wheel/)
-[![Watch Full 720p Demo](https://img.shields.io/badge/Watch%20Demo-720p%20Video-f43f5e?style=for-the-badge)](https://damncoolcoder.github.io/virtual-steering-wheel/demo.html)
+[![Live Demo on Render](https://img.shields.io/badge/Live%20Demo-Render-46E3B7?style=for-the-badge&logo=render&logoColor=000)](https://virtual-steering-wheel-demo.onrender.com)
+[![Live Demo on GitHub Pages](https://img.shields.io/badge/Mirror-GitHub%20Pages-00b4ff?style=for-the-badge)](https://damncoolcoder.github.io/virtual-steering-wheel/)
+[![Watch Full 720p Demo](https://img.shields.io/badge/Watch%20Demo-720p%20Video-f43f5e?style=for-the-badge)](https://virtual-steering-wheel-demo.onrender.com/demo.html)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](#python-desktop-mode-control-any-pc-game)
 [![MediaPipe](https://img.shields.io/badge/MediaPipe-Hands-10b981?style=for-the-badge)](#how-it-works)
 
