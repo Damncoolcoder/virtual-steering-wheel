@@ -699,35 +699,61 @@
       steerState.throttle === 'BRAKE'
     );
 
-    // On-canvas mini steering wheel + angle badge (bottom-left)
+    // On-canvas prominent Virtual Steering Wheel Cockpit HUD (bottom-right)
+    drawCockpitWheel(gCtx, W - 102, H - 96, 62, steerState.angle, steerState.direction, steerState.strength, steerState.throttle);
+
+    // Picture-in-picture live webcam + hand landmarks inside game stage when camera is active
+    if (cameraActive) {
+      gCtx.save();
+      const pipW = 192;
+      const pipH = 128;
+      const pipX = W - pipW - 14;
+      const pipY = 14;
+      gCtx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+      roundRect(gCtx, pipX - 3, pipY - 3, pipW + 6, pipH + 6, 10);
+      gCtx.fill();
+      gCtx.strokeStyle = steerState.bothHands ? '#10b981' : '#00d4ff';
+      gCtx.lineWidth = 2;
+      gCtx.stroke();
+      gCtx.drawImage(webcamCanvas, pipX, pipY, pipW, pipH);
+      gCtx.restore();
+    }
+
+    // On-canvas mini steering angle + throttle badge (bottom-left)
     gCtx.save();
-    gCtx.fillStyle = 'rgba(2, 6, 23, 0.78)';
-    roundRect(gCtx, 18, H - 96, 172, 78, 10);
+    gCtx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+    roundRect(gCtx, 18, H - 104, 178, 86, 10);
     gCtx.fill();
-    gCtx.strokeStyle = 'rgba(0, 212, 255, 0.35)';
+    gCtx.strokeStyle = 'rgba(0, 212, 255, 0.4)';
     gCtx.lineWidth = 1.5;
     gCtx.stroke();
 
-    gCtx.font = 'bold 12px ui-monospace, monospace';
+    gCtx.font = 'bold 11px ui-monospace, monospace';
     gCtx.fillStyle = '#94a3b8';
-    gCtx.fillText('STEER ANGLE', 30, H - 72);
-    gCtx.font = 'bold 20px ui-monospace, monospace';
+    gCtx.fillText('VIRTUAL STEERING', 30, H - 82);
+    gCtx.font = 'bold 21px ui-monospace, monospace';
     gCtx.fillStyle =
       steerState.direction === 'LEFT'
         ? '#60a5fa'
         : steerState.direction === 'RIGHT'
         ? '#34d399'
         : '#f8fafc';
-    gCtx.fillText(`${steerState.angle >= 0 ? '+' : ''}${steerState.angle.toFixed(1)}°`, 30, H - 46);
+    gCtx.fillText(`${steerState.direction} ${steerState.angle >= 0 ? '+' : ''}${steerState.angle.toFixed(0)}°`, 30, H - 54);
 
-    gCtx.font = 'bold 11px ui-monospace, monospace';
-    gCtx.fillStyle =
-      steerState.throttle === 'ACCEL'
-        ? '#34d399'
-        : steerState.throttle === 'BRAKE'
-        ? '#fb7185'
-        : '#cbd5e1';
-    gCtx.fillText(`THROTTLE: ${steerState.throttle}`, 30, H - 28);
+    // Gas / Brake pedal indicator bars
+    const accelOn = steerState.throttle === 'ACCEL';
+    const brakeOn = steerState.throttle === 'BRAKE';
+    gCtx.fillStyle = accelOn ? '#10b981' : 'rgba(148, 163, 184, 0.2)';
+    roundRect(gCtx, 30, H - 40, 70, 14, 4);
+    gCtx.fill();
+    gCtx.fillStyle = brakeOn ? '#f43f5e' : 'rgba(148, 163, 184, 0.2)';
+    roundRect(gCtx, 108, H - 40, 74, 14, 4);
+    gCtx.fill();
+    gCtx.font = 'bold 10px ui-monospace, monospace';
+    gCtx.fillStyle = accelOn ? '#022c22' : '#94a3b8';
+    gCtx.fillText('GAS [UP]', 41, H - 30);
+    gCtx.fillStyle = brakeOn ? '#fff' : '#94a3b8';
+    gCtx.fillText('BRAKE [DN]', 114, H - 30);
     gCtx.restore();
 
     // Near miss callout
@@ -739,6 +765,91 @@
       gCtx.fillText(game.nearMissMsg, W / 2, 86);
       gCtx.restore();
     }
+  }
+
+  function drawCockpitWheel(ctx, cx, cy, r, angleDeg, direction, strength, throttle) {
+    ctx.save();
+
+    // Translucent circular backing plate
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.82)';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 212, 255, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Active turn glow arc around wheel
+    const rimColor =
+      direction === 'LEFT' ? '#60a5fa' : direction === 'RIGHT' ? '#34d399' : '#00d4ff';
+    if (direction !== 'STRAIGHT' && strength > 0.05) {
+      ctx.beginPath();
+      const span = 0.3 + strength * 1.1;
+      if (direction === 'LEFT') {
+        ctx.arc(cx, cy, r + 10, -Math.PI / 2 - span, -Math.PI / 2);
+      } else {
+        ctx.arc(cx, cy, r + 10, -Math.PI / 2, -Math.PI / 2 + span);
+      }
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+
+    // Rotate wheel body
+    const clampedRad = (Math.max(-65, Math.min(65, angleDeg)) * Math.PI) / 180;
+    ctx.translate(cx, cy);
+    ctx.rotate(clampedRad);
+
+    // Outer thick grip ring
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 14;
+    ctx.stroke();
+
+    // Neon accent rim
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.strokeStyle = rimColor;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // 3 sporty spokes
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r + 7, -4);
+    ctx.lineTo(-14, 2);
+    ctx.moveTo(r - 7, -4);
+    ctx.lineTo(14, 2);
+    ctx.moveTo(0, 14);
+    ctx.lineTo(0, r - 7);
+    ctx.stroke();
+
+    // Top 12-o'clock centering stripe
+    ctx.fillStyle = '#ffb020';
+    ctx.fillRect(-4, -r - 7, 8, 14);
+
+    // Center horn hub
+    ctx.beginPath();
+    ctx.arc(0, 0, 16, 0, Math.PI * 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+    ctx.strokeStyle = throttle === 'ACCEL' ? '#10b981' : throttle === 'BRAKE' ? '#f43f5e' : '#ffb020';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Label beneath cockpit wheel
+    ctx.save();
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText('STEERING WHEEL', cx, cy + r + 30);
+    ctx.restore();
   }
 
   // ==================== TELEMETRY DOM SYNC ====================
