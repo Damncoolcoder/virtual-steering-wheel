@@ -1,30 +1,35 @@
 # Virtual Steering Wheel — Real-Time Hand Tracking & Arcade Controller
 
-Control racing games using your hands in mid-air as a virtual steering wheel — powered by **MediaPipe Hands**, **OpenCV**, **Flask**, and **pynput**, plus a **zero-install browser edition** with an integrated arcade highway racer and **built-in 720p demo video capture**.
+A real-time webcam **Virtual Steering Wheel** powered by **MediaPipe Hands**, **OpenCV**, **Flask**, and **pynput** — allowing you to drive racing games in mid-air with zero external hardware. Includes a **live browser edition on GitHub Pages** with an on-screen rotating cockpit steering wheel, playable Neon Highway Racer, and built-in **720p composite demo video capture**, plus a **Python desktop controller** that drives any PC or browser game via native keyboard events.
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-00b4ff?style=for-the-badge)](https://damncoolcoder.github.io/virtual-steering-wheel/)
+[![Watch Full 720p Demo](https://img.shields.io/badge/Watch%20Demo-720p%20Video-f43f5e?style=for-the-badge)](https://damncoolcoder.github.io/virtual-steering-wheel/demo.html)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](#python-desktop-mode-control-any-pc-game)
 [![MediaPipe](https://img.shields.io/badge/MediaPipe-Hands-10b981?style=for-the-badge)](#how-it-works)
 
 ---
 
-## Live Browser Demo (GitHub Pages)
+## Live Recorded Demo
 
-Try it directly in your browser — **no installation needed** (webcam processing runs 100% locally on-device):
+[![Virtual Steering Wheel — Live Webcam Hand-Tracking Demo](docs/assets/demo-preview.gif)](https://damncoolcoder.github.io/virtual-steering-wheel/demo.html)
 
-👉 **[https://damncoolcoder.github.io/virtual-steering-wheel/](https://damncoolcoder.github.io/virtual-steering-wheel/)**
+> **Click the preview above** to watch the full 720p recording in the browser player ([demo.html](https://damncoolcoder.github.io/virtual-steering-wheel/demo.html)), or download the raw recording directly: [`docs/assets/virtual-steering-wheel-demo.webm`](docs/assets/virtual-steering-wheel-demo.webm).
 
-### Browser Edition Features
-- **Client-Side MediaPipe Hands:** Tracks 21 landmarks per hand in real time directly in your browser.
-- **Playable Neon Highway Racer:** Built-in 60 FPS HTML5 Canvas arcade game with steering physics, oncoming traffic, near-miss combos, and high-score tracking (plus Arrow/WASD keyboard fallback).
-- **Built-In Demo Video Capture (`Record Demo Video` or `R` key):** Composites your webcam + hand landmarks + live steering telemetry + gameplay into a `1280×720` `.webm` recording with instant in-browser preview & download.
-- **Live Tuning:** Adjust dead zone, steering sensitivity, and selfie mirror flip in real time.
+---
+
+## Project Overview
+
+- **Browser Edition (Zero Install — GitHub Pages):** Try it live at **[https://damncoolcoder.github.io/virtual-steering-wheel/](https://damncoolcoder.github.io/virtual-steering-wheel/)**. MediaPipe Hands runs 100% locally in your browser via WebAssembly/WebGL (no video ever leaves your device).
+- **Real-Time Hand-Axis Steering:** Detects 21 hand landmarks per hand, computes the angle between both wrists (`atan2(dy, dx)`), applies configurable dead-zone filtering & smoothing, and drives an on-screen rotating **Cockpit Virtual Steering Wheel** and telemetry gauges.
+- **Playable Neon Highway Racer:** Built-in 60 FPS HTML5 Canvas arcade racing game with oncoming traffic, near-miss combos, gas/brake pedal indicators, and Arrow/WASD keyboard fallback.
+- **Built-In 720p Demo Video Recorder (`Record Demo Video` or `R` key):** Composites gameplay, webcam hand landmarks, and live steering telemetry onto a `1280×720` canvas stream via `MediaRecorder` for one-click `.webm` export.
+- **Python Desktop Mode (`steering_wheel.py`):** Native OpenCV + MediaPipe + `pynput` controller that maps steering and throttle gestures to real OS arrow keys for Trackmania, Hill Climb Racing, TORCS, Chrome Dino, or any keyboard-driven racing game — with `R`-key `.mp4` recording.
 
 ---
 
 ## How It Works
 
-Hold both hands up to your webcam like gripping a steering wheel. Tilt your hands left or right to steer, make fists to accelerate, and open both palms to brake.
+Hold both hands up to your webcam like gripping a steering wheel. Tilt your hands left or right to steer, close both fists to accelerate, and open both palms to brake.
 
 ### Gesture Controls
 
@@ -42,8 +47,6 @@ Hold both hands up to your webcam like gripping a steering wheel. Tilt your hand
 ---
 
 ## Python Desktop Mode (Control Any PC Game)
-
-Use the local Python controller to drive **any desktop or browser racing game** that accepts Arrow Keys (Trackmania, TORCS, Hill Climb Racing, Chrome Dino, etc.) — now with built-in **`R`-key MP4 demo recording**.
 
 ### 1. Install Dependencies
 
@@ -74,14 +77,19 @@ Open **`http://localhost:5000`** in your browser to launch the interactive Neon 
 
 ```text
 virtual-steering-wheel/
-├── docs/                  # GitHub Pages live web app (MediaPipe Hands + Canvas Racer + Video Recorder)
-│   ├── index.html
-│   ├── styles.css
-│   └── app.js
+├── docs/                                # GitHub Pages live web app
+│   ├── index.html                       # Interactive MediaPipe Hands arcade + video recorder
+│   ├── demo.html                        # Full 720p recorded demo player page
+│   ├── styles.css                       # Responsive cockpit & sidebar HUD styles
+│   ├── app.js                           # MediaPipe Hands CV, Neon Highway Racer, 720p MediaRecorder
+│   └── assets/
+│       ├── virtual-steering-wheel-demo.webm  # Full 720p recorded live demo
+│       ├── demo-preview.gif             # Looping README preview
+│       └── demo-preview.png             # Video poster frame
 ├── templates/
-│   └── game.html          # Original Flask iframe telemetry HUD (/legacy)
-├── steering_wheel.py      # Standalone OpenCV + MediaPipe + pynput desktop controller (with R-key MP4 capture)
-├── app.py                 # Flask server serving docs/ and /api/steering
+│   └── game.html                        # Legacy Flask iframe telemetry HUD (/legacy)
+├── steering_wheel.py                    # Standalone OpenCV + MediaPipe + pynput desktop controller
+├── app.py                               # Flask server serving docs/ and /api/steering
 ├── requirements.txt
 └── README.md
 ```
@@ -97,14 +105,3 @@ virtual-steering-wheel/
 | `FLIP_CAMERA` | `True` | Mirror camera feed (selfie view) |
 | `GRACE_FRAMES` | `8` | Frames before releasing keys if hands momentarily leave frame |
 | `OPEN_FINGER_THRESH` | `3` | Extended fingers needed to register an open hand (brake) |
-
----
-
-## Troubleshooting
-
-| Problem | Fix |
-|---------|-----|
-| Camera won't open in browser | Use HTTPS (GitHub Pages) or `http://localhost:5000` and allow camera permissions |
-| `[ERROR] Cannot open camera` in Python | Try `CAMERA_INDEX = 1` or `2` in `steering_wheel.py`, and close other apps using the webcam |
-| Steering feels reversed | Toggle **Mirror Webcam** in the UI or `FLIP_CAMERA` in `steering_wheel.py` |
-| Brake triggers too easily | Increase `OPEN_FINGER_THRESH = 4` in `steering_wheel.py` |
