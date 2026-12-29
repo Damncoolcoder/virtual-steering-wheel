@@ -344,22 +344,36 @@ def bridge_release():
 
 @app.route('/api/bridge/browse', methods=['POST'])
 def bridge_browse():
-    """Open a native OS file picker dialog on the user's machine to select a local game."""
+    """Open a native OS file picker dialog in an isolated subprocess (thread-safe for Flask)."""
     try:
-        import tkinter as tk
-        from tkinter import filedialog
+        if platform.system() == 'Windows':
+            ps_script = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$f = New-Object System.Windows.Forms.Form; "
+                "$f.TopMost = $true; $f.StartPosition = 'CenterScreen'; "
+                "$d = New-Object System.Windows.Forms.OpenFileDialog; "
+                "$d.Title = 'Select Local PC Game Executable or Shortcut'; "
+                "$d.Filter = 'Games & Shortcuts (*.exe;*.lnk;*.bat;*.cmd;*.url)|*.exe;*.lnk;*.bat;*.cmd;*.url|All Files (*.*)|*.*'; "
+                "if ($d.ShowDialog($f) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $d.FileName }; "
+                "$f.Dispose()"
+            )
+            proc = subprocess.run(
+                ['powershell', '-NoProfile', '-STA', '-Command', ps_script],
+                capture_output=True, text=True, timeout=180,
+            )
+            path = proc.stdout.strip()
+        else:
+            py_script = (
+                "import tkinter as tk; from tkinter import filedialog; "
+                "r = tk.Tk(); r.withdraw(); "
+                "print(filedialog.askopenfilename(title='Select Local PC Game')); r.destroy()"
+            )
+            proc = subprocess.run(
+                ['python3', '-c', py_script],
+                capture_output=True, text=True, timeout=180,
+            )
+            path = proc.stdout.strip()
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes('-topmost', True)
-        path = filedialog.askopenfilename(
-            title='Select Local PC Game Executable or Shortcut',
-            filetypes=[
-                ('Games & Shortcuts', '*.exe *.lnk *.bat *.cmd *.url *.app'),
-                ('All Files', '*.*'),
-            ],
-        )
-        root.destroy()
         if not path:
             return jsonify({'ok': False, 'cancelled': True})
         return jsonify({'ok': True, 'path': path, 'name': os.path.basename(path)})
